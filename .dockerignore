@@ -6,4 +6,5 @@
 !sql
 !config
 !tests
+!scripts
 **/__pycache__

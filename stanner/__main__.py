@@ -1,9 +1,9 @@
 """CLI.
 
-  python -m stanner setup                              create dataset, tables, views
+  python -m stanner setup                              create tables and views
   python -m stanner run youtube ticketmaster   (hourly)
   python -m stanner run musicbrainz setlistfm              (daily)
-  python -m stanner run <sources> --dry-run            fetch and print, no BigQuery
+  python -m stanner run <sources> --dry-run            fetch and print, no database
   python -m stanner seed fetch | load                  one-time historical seed
 """
 
@@ -28,7 +28,7 @@ def main():
     a = p.parse_args()
 
     if a.cmd == "setup":
-        from .bq import setup
+        from .db import setup
 
         setup()
     elif a.cmd == "run":
@@ -41,7 +41,7 @@ def main():
         results = [run_source(name, dry_run=a.dry_run, full=a.full) for name in a.sources]
         sys.exit(0 if all(results) else 1)
     elif a.cmd == "purge":
-        from .bq import purge
+        from .db import purge
 
         if not a.yes and input(f"Delete ALL events from {a.sources}? [y/N] ").strip().lower() != "y":
             sys.exit("aborted")

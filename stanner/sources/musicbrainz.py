@@ -105,7 +105,7 @@ def release_groups(mbid: str) -> list[dict]:
 
 
 def to_event(rg: dict, artist_id: str) -> dict:
-    from ..bq import now
+    from ..db import now
 
     when = parse_date(rg.get("first-release-date"))
     type_ = "announcement" if when and when > now() else "release"

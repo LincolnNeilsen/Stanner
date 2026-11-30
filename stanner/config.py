@@ -12,11 +12,8 @@ RAW_DIR = DATA_DIR / "raw"
 CACHE_DIR = DATA_DIR / "cache"
 FOLLOWS_FILE = ROOT / "config" / "follows.toml"
 
-GCP_PROJECT = os.getenv("GCP_PROJECT", "")
-BQ_DATASET = os.getenv("BQ_DATASET", "artist_pipeline")
-BQ_LOCATION = os.getenv("BQ_LOCATION", "US")
-# The BigQuery sandbox does not allow DML (MERGE/INSERT). With billing enabled, set BQ_USE_DML=true.
-BQ_USE_DML = os.getenv("BQ_USE_DML", "false").lower() == "true"
+# In Docker, compose.yaml sets this to the `db` service.
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://stanner:stanner-local@localhost:5432/stanner")
 
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "")
 TICKETMASTER_API_KEY = os.getenv("TICKETMASTER_API_KEY", "")

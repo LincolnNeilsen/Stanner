@@ -24,7 +24,7 @@ def fetch(artists: list[dict], since) -> list[dict]:
     """Upcoming events have no 'since' filter; every run re-reads them and dedupe keeps the first."""
     if not config.TICKETMASTER_API_KEY:
         raise RuntimeError("TICKETMASTER_API_KEY is not set")
-    from ..bq import now
+    from ..db import now
 
     rows = []
     for a in artists:

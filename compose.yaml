@@ -20,6 +20,7 @@ services:
     env_file: .env
     environment:
       HOST: 0.0.0.0 # inside the container only; published on localhost below
+      DATABASE_URL: postgresql://stanner:stanner-local@db:5432/stanner
     ports:
       - "127.0.0.1:5000:5000"
     volumes:

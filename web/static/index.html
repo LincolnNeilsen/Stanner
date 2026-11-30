@@ -183,7 +183,7 @@ $("#tree").addEventListener("click", e => {
   if (n) { location.hash = `#/a/${n.dataset.id}`; $("#side").classList.remove("open"); }
 });
 $("#find").addEventListener("input", renderTree);
-// The pipeline updates BigQuery hourly; the server re-reads it every 10 min. Pick that up quietly:
+// The pipeline updates the database hourly; the server re-reads it every 10 min. Pick that up quietly:
 // refresh sidebar counts only, so the page being read doesn't jump.
 setInterval(async () => { try { G = await api("/api/graph"); renderTree(); } catch (_) { /* keep old data */ } }, 10 * 60 * 1000);
 
@@ -340,7 +340,7 @@ window.addEventListener("hashchange", route);
 
 (async () => {
   try { G = await api("/api/graph"); route(); }
-  catch (err) { $("#view").innerHTML = `<div class="empty err">Could not load data: ${esc(err.message)}<br>Is <code>gcloud auth application-default login</code> done?</div>`; $("#tree").innerHTML = ""; }
+  catch (err) { $("#view").innerHTML = `<div class="empty err">Could not load data: ${esc(err.message)}<br>Is the database running and set up?</div>`; $("#tree").innerHTML = ""; }
 })();
 </script>
 </body>

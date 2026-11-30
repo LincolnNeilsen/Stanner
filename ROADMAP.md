@@ -16,23 +16,23 @@ Written 2026-11-30. Demo: Thu 12/3. Goals come from `INITIAL_DESIGN.md`; this re
 ## Local development
 Docker Compose with two services: `db` (Postgres) and `app` (one image for the web server and `python -m stanner ...`). Secrets stay in `.env`. GitHub Actions keeps writing to BigQuery until the AWS cutover.
 
-## AWS target, for later (us-east-2)
+## AWS target, for later (us-east-2): one server
 | Need | AWS | Replaces |
 |---|---|---|
-| Ingest + web app | One EC2 `t4g.small` running the same containers; systemd timers | GitHub Actions cron, external dispatch trigger |
-| All data | RDS Postgres `db.t4g.micro`, private, automated backups | BigQuery and the planned Supabase |
+| App, database, scheduled ingest | One EC2 `t4g.small` running the same Docker Compose setup; systemd timers | GitHub Actions cron, external dispatch trigger, BigQuery, the planned Supabase |
+| Backups | Nightly `pg_dump` to a private S3 bucket | |
 | HTTPS | CloudFront (default domain) in front of EC2 | Cloud Run / Render |
 | Accounts | Cognito user pool, managed login | Supabase Auth |
 | Secrets | SSM Parameter Store (SecureString) | `.env`, repo secrets |
 | Alerts | healthchecks.io (already built) + AWS Budget | |
 | Infra | Terraform in `infra/`, state in S3 with `use_lockfile` | |
 
-Why this shape:
-- Daily runs take 12-27 minutes, over Lambda's 15-minute limit.
-- A public-subnet EC2 reaches the APIs and RDS with no NAT gateway or load balancer.
-- One database removes the cross-store join problem, and the BigQuery no-DML rewrite and 60-day table expiry go away.
+Why this shape (decided 11/30 over RDS and over Lambda + Aurora DSQL):
+- No rewrite: production runs what development runs.
+- No NAT gateway, load balancer or separate database bill.
+- Tradeoff: we manage Postgres, and the server is a single point of failure. Move to RDS if downtime or upkeep becomes a problem; revisit Lambda + DSQL if funding ends.
 
-**Cost:** AWS will be funded. Expect roughly $25-35/month at list price (EC2, RDS, public IPv4), an estimate to check in the pricing calculator. Set the budget alarm before creating anything.
+**Cost:** about $18/month at list price (server, disk, public IPv4), an estimate to check in the pricing calculator. AWS will be funded. Set the budget alarm before creating anything.
 
 ## Data sources
 | Source | Free limit | Before going commercial | Status |
@@ -73,13 +73,13 @@ Each phase ends with a check. Don't start the next until it passes.
 **Check:** `docker compose up` serves the viewer; tests pass inside the container.
 
 ### 2. BigQuery to Postgres (Tue)
-- [ ] Rewrite `sql/schema.sql`: same tables, `jsonb`, primary key `(source, source_id)`, recursive views.
-- [ ] `stanner/bq.py` becomes `db.py` (psycopg). `INSERT ... ON CONFLICT` replaces staging and merge. Ticketmaster rows update on conflict, so reschedules and price changes show.
-- [ ] Port the queries in `web/app.py` and `artists.py`.
-- [ ] One-off copy script: BigQuery `artists`, `artist_links`, `seed_follows`, `events`, `ingest_runs` into local Postgres, skipping `reddit` and `news` rows; then remove the `RETIRED` filters in `web/app.py`.
-- [ ] Drop `google-cloud-bigquery` after the copy; drop `pyarrow` and the Parquet step if the seed is no longer graded.
-- [ ] Keep the old workflows working: they run `main`, so do this on a branch.
-- [ ] Run ingest by hand with `docker compose run --rm app python -m stanner run ...`.
+- [x] Rewrite `sql/schema.sql`: same tables, `jsonb`, primary key `(source, source_id)`, recursive views.
+- [x] `stanner/bq.py` becomes `db.py` (psycopg). `INSERT ... ON CONFLICT` replaces staging and merge. Ticketmaster rows update on conflict, so reschedules and price changes show.
+- [x] Port the queries in `web/app.py` and `artists.py`.
+- [x] One-off copy script: BigQuery `artists`, `artist_links`, `seed_follows`, `events`, `ingest_runs` into local Postgres, skipping `reddit` and `news` rows; then remove the `RETIRED` filters in `web/app.py`. 55,523 events copied on 11/30.
+- [x] Drop `google-cloud-bigquery` after the copy; drop `pyarrow` and the Parquet step if the seed is no longer graded.
+- [x] Keep the old workflows working: they run `main`, so do this on a branch.
+- [x] Run ingest by hand with `docker compose run --rm app python -m stanner run ...`.
 
 **Check:** row counts match; running a source twice adds nothing.
 
@@ -110,10 +110,14 @@ Each phase ends with a check. Don't start the next until it passes.
 
 ### 6. AWS (later)
 - [ ] Budget alarm.
-- [ ] S3 state bucket, then `infra/`: security groups, RDS, EC2 + instance role (SSM, no SSH port), Parameter Store entries. Default VPC, flat files, no modules.
-- [ ] Secret values set with the AWS CLI, not in `.tf` or `.tfvars`. RDS uses `manage_master_user_password`.
+- [ ] S3 state bucket, then `infra/`: security group, EC2 + instance role (SSM, no SSH port), backup bucket, Parameter Store entries. Default VPC, flat files, no modules.
+- [ ] Keep the database on its own EBS volume, so replacing the instance doesn't erase it.
+- [ ] Secret values set with the AWS CLI, not in `.tf` or `.tfvars`. Generate a real database password; the one in `compose.yaml` is local only.
 - [ ] `.gitignore`: `.terraform/`, `*.tfstate*`, `*.tfvars`. Commit the lock file.
-- [ ] Copy local Postgres to RDS.
+- [ ] Copy local Postgres to the server.
+- [ ] Nightly backup to S3 with expiry of old copies, its own healthcheck, and one practiced restore.
+- [ ] Serve the app with a production server (gunicorn), not Flask's built-in one; restart containers on reboot.
+- [ ] Turn on automatic OS security updates.
 - [ ] Systemd timers for hourly and daily, sharing one `flock` so runs never overlap.
 - [ ] Deploy = pull + restart containers through SSM Run Command (no CI/CD pipeline).
 - [ ] Confirm YouTube and MusicBrainz accept requests from the AWS IP.

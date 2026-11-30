@@ -10,7 +10,7 @@ from datetime import datetime
 
 def event(source, source_id, artist_id, type_, title, url, *, published_at=None, event_time=None,
           payload=None) -> dict:
-    from ..bq import dumps, now
+    from ..db import dumps, now
 
     return {
         "source": source,

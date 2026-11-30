@@ -1,5 +1,4 @@
-google-cloud-bigquery>=3.25
+psycopg[binary]>=3.2
 requests>=2.32
 python-dotenv>=1.0
-pyarrow>=17
-flask>=3.0  # local viewer only (web/app.py)
+flask>=3.0  # viewer (web/app.py)
