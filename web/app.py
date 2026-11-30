@@ -5,6 +5,7 @@ Reads BigQuery with your Application Default Credentials (gcloud auth applicatio
 """
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -146,4 +147,4 @@ def status():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    app.run(host=os.getenv("HOST", "127.0.0.1"), port=5000, debug=False)

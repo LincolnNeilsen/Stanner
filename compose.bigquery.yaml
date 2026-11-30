@@ -1,0 +1,15 @@
+# Temporary, until the data lives in Postgres: lends the container your Google login.
+# First: gcloud auth application-default login
+# Then:  docker compose -f compose.yaml -f compose.bigquery.yaml up --build
+services:
+  app:
+    user: root # the mounted credentials file is readable only by root inside the container
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /run/adc.json
+    volumes:
+      - type: bind
+        source: ${APPDATA}/gcloud/application_default_credentials.json
+        target: /run/adc.json
+        read_only: true
+        bind:
+          create_host_path: false # fail clearly if you haven't logged in

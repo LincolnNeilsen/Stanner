@@ -1,0 +1,9 @@
+# Allowlist, so .env, keys and data/ can never end up in the image.
+*
+!requirements.txt
+!stanner
+!web
+!sql
+!config
+!tests
+**/__pycache__

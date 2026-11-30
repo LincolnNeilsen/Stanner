@@ -5,7 +5,7 @@ Written 2026-11-30. Demo: Thu 12/3. Goals come from `INITIAL_DESIGN.md`; this re
 ## Where things stand
 - Working: hourly ingest (YouTube Data API), daily ingest (MusicBrainz, setlist.fm), local Flask viewer.
 - Done 11/30: Reddit and Google News removed (terms of use), YouTube moved to the Data API, hourly runs green, hourly heartbeat pinging.
-- **Ticketmaster is not running:** no repo secret, local key empty or placeholder, not in `hourly.yml`.
+- **Ticketmaster is not running:** key requested, waiting on Ticketmaster's approval; not in `hourly.yml`.
 - Not started: accounts, per-user follows, next-event query, best concert, tours, pricing, `.ics`, hosting.
 
 ## Scope
@@ -37,7 +37,7 @@ Why this shape:
 ## Data sources
 | Source | Free limit | Before going commercial | Status |
 |---|---|---|---|
-| Ticketmaster Discovery | about 5,000 calls/day | Terms bar revenue from API use: get permission or a partner arrangement | Primary concert source; needs key |
+| Ticketmaster Discovery | about 5,000 calls/day | Terms bar revenue from API use: apply for a partner key (not guaranteed) | Primary concert source; key awaiting approval |
 | MusicBrainz | about 1 request/second | Arrange API use with MetaBrainz, or self-host the CC0 core data | Keep |
 | YouTube Data API | 10,000 units/day (about 400 channels hourly) | Allowed with conditions | Keep |
 | JamBase | 1,000 calls/month, then 5 cents each | Paid plan, from $500/month | Future option; skipped for now |
@@ -61,14 +61,14 @@ Each phase ends with a check. Don't start the next until it passes.
 - [x] Remove Reddit and Google News, move YouTube to the Data API; push.
 - [x] Redact Ticketmaster's `apikey=` from errors before they are logged or stored (YouTube already sends its key in a header).
 - [x] Hourly healthcheck.
-- [ ] Daily healthcheck: add the `DAILYINGEST` secret.
-- [ ] Get the Ticketmaster key (approval is outside your control, so chase it now).
+- [x] Daily healthcheck: add the `DAILYINGEST` secret.
+- [ ] Ticketmaster key: requested, awaiting approval. Doesn't block phases 1-2.
 
 **Check:** one green hourly run, and healthchecks shows a ping.
 
 ### 1. Local Docker environment (Mon night to Tue 12/1)
-- [ ] `Dockerfile`, `compose.yaml` (`db` with a named volume and healthcheck, `app`), `.dockerignore` (excludes `.env`, `data/`).
-- [ ] Publish ports on `127.0.0.1` only.
+- [x] `Dockerfile`, `compose.yaml` (`db` with a named volume and healthcheck, `app`), `.dockerignore` (excludes `.env`, `data/`).
+- [x] Publish ports on `127.0.0.1` only.
 
 **Check:** `docker compose up` serves the viewer; tests pass inside the container.
 
@@ -84,6 +84,7 @@ Each phase ends with a check. Don't start the next until it passes.
 **Check:** row counts match; running a source twice adds nothing.
 
 ### 3. Concerts and the two questions (Wed 12/2)
+- [ ] If the key isn't approved yet, build and test against a sample response from the API docs.
 - [ ] Ticketmaster on: store price range, on-sale status, venue lat/lon.
 - [ ] Save each artist's Ticketmaster ID and query by it; name matching mixes up artists across genres.
 - [ ] Add non-K-pop, non-country artists to test coverage.

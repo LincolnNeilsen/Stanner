@@ -12,7 +12,21 @@ Artist tracker data pipeline (CS 452). Ingests MusicBrainz, YouTube, and concert
 | `stanner/seed.py` | One-time seed: bulk fetch → `data/raw/` → Parquet → `bq load` |
 | `.github/workflows/` | `hourly.yml` (youtube, ticketmaster), `daily.yml` (musicbrainz, setlistfm) |
 
-## Run
+## Run in Docker
+Needs Docker Desktop and a `.env` file (copy `.env.example`).
+```powershell
+docker compose up --build                 # viewer on http://127.0.0.1:5000, plus Postgres
+docker compose run --rm app python -m unittest discover tests
+docker compose run --rm app python -m stanner run musicbrainz --dry-run   # no keys needed
+docker compose down                       # add -v to also erase the database
+```
+Data still lives in BigQuery, so the viewer needs your Google login until the move to Postgres. Set `GCP_PROJECT` in `.env`, log in once (no local gcloud install needed), then add the override file:
+```powershell
+docker run -it --rm -v "$env:APPDATA\gcloud:/root/.config/gcloud" google/cloud-sdk:slim gcloud auth application-default login --no-launch-browser
+docker compose -f compose.yaml -f compose.bigquery.yaml up --build
+```
+
+## Run without Docker
 ```powershell
 python -m venv .venv; .\.venv\Scripts\pip install -r requirements.txt
 copy .env.example .env   # fill in values
