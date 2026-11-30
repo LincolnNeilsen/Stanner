@@ -17,6 +17,8 @@ DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://stanner:stanner-local@loc
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "")
 TICKETMASTER_API_KEY = os.getenv("TICKETMASTER_API_KEY", "")
 SETLIST_FM_API_KEY = os.getenv("SETLIST_FM_API_KEY", "")
+JAMBASE_API_KEY = os.getenv("JAMBASE_API_KEY", "")
+JAMBASE_MONTHLY_CAP = int(os.getenv("JAMBASE_MONTHLY_CAP") or 900)
 USER_AGENT = os.getenv(
     "MUSICBRAINZ_USER_AGENT", "Stanner/0.1 (https://github.com/LincolnNeilsen/Stanner)"
 )

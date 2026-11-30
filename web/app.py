@@ -1,19 +1,23 @@
 import os
 import sys
 import time
+import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import requests
 from flask import (Flask, abort, jsonify, redirect, render_template, request, send_from_directory,
                    url_for)
 
 import auth
 from auth import login_required
 from stanner import db
+from stanner.sources import musicbrainz
 
 STATIC = Path(__file__).parent / "static"
-OFFICIAL = "'musicbrainz', 'youtube', 'setlistfm', 'ticketmaster'"
+OFFICIAL = "'musicbrainz', 'youtube', 'setlistfm', 'ticketmaster', 'jambase'"
+MAX_FOLLOWS = 50
 app = Flask(__name__, static_folder=None)
 auth.init_app(app)
 _cache: dict = {}
@@ -58,8 +62,46 @@ def build_graph():
         a["total"] += r["n"]
         if r["last"] and (not a["last"] or r["last"] > a["last"]):
             a["last"] = r["last"]
-    seeds = [r["mbid"] for r in run("SELECT mbid FROM seed_follows") if r["mbid"] in arts]
-    return {"seeds": seeds, "artists": arts}
+    return arts
+
+
+def my_follows() -> list[dict]:
+    return db.query("SELECT mbid, name, kind FROM user_follows WHERE user_id = %(u)s ORDER BY created_at",
+                    {"u": auth.current_user()["id"]})
+
+
+def my_graph() -> dict:
+    arts = cached("graph", 600, build_graph)
+    follows = my_follows()
+    mine, queue = {}, [f["mbid"] for f in follows]
+    names = {f["mbid"]: f for f in follows}
+    while queue:
+        aid = queue.pop()
+        if aid in mine:
+            continue
+        mine[aid] = arts.get(aid) or {
+            "id": aid, "name": names[aid]["name"], "mb_name": names[aid]["name"], "kind": names[aid]["kind"],
+            "youtube_channel_id": None, "children": [], "parents": [], "counts": {}, "total": 0, "last": None}
+        queue += [c["id"] for c in mine[aid]["children"]]
+    return {"seeds": list(names),
+            "artists": {i: {**a, "parents": [p for p in a["parents"] if p["id"] in mine]} for i, a in mine.items()}}
+
+
+def json_body() -> dict:
+    if not request.is_json:
+        abort(415)
+    body = request.get_json()
+    if not isinstance(body, dict):
+        abort(400)
+    return body
+
+
+def requested_mbid() -> str:
+    auth.check_csrf()
+    try:
+        return str(uuid.UUID(str(json_body().get("mbid"))))
+    except ValueError:
+        abort(400)
 
 
 @app.after_request
@@ -93,15 +135,62 @@ def me():
 @app.get("/api/graph")
 @login_required
 def graph():
-    return jsonify(cached("graph", 600, build_graph))
+    return jsonify(my_graph())
+
+
+@app.get("/api/search")
+@login_required
+def search():
+    text = request.args.get("q", "").strip()[:100]
+    if len(text) < 2:
+        return jsonify([])
+    try:
+        found = musicbrainz.search(text)
+    except requests.RequestException:
+        return jsonify(error="MusicBrainz is busy. Try again in a moment."), 502
+    followed = {f["mbid"] for f in my_follows()}
+    return jsonify([{**a, "followed": a["mbid"] in followed} for a in found])
+
+
+@app.post("/api/follow")
+@login_required
+def follow():
+    mbid = requested_mbid()
+    follows = my_follows()
+    if any(f["mbid"] == mbid for f in follows):
+        return jsonify(ok=True)
+    if len(follows) >= MAX_FOLLOWS:
+        return jsonify(error=f"You can follow up to {MAX_FOLLOWS} artists."), 409
+    known = db.query("SELECT name, kind FROM artists WHERE id = %(m)s", {"m": mbid})
+    try:
+        artist = known[0] if known else musicbrainz.find(mbid)
+    except requests.RequestException:
+        return jsonify(error="MusicBrainz is busy. Try again in a moment."), 502
+    if not artist:
+        return jsonify(error="No such artist."), 404
+    db.query("""INSERT INTO user_follows (user_id, mbid, name, kind) VALUES (%(u)s, %(m)s, %(n)s, %(k)s)
+                ON CONFLICT DO NOTHING RETURNING mbid""",
+             {"u": auth.current_user()["id"], "m": mbid, "n": artist["name"], "k": artist["kind"] or "other"})
+    return jsonify(ok=True)
+
+
+@app.post("/api/unfollow")
+@login_required
+def unfollow():
+    db.query("DELETE FROM user_follows WHERE user_id = %(u)s AND mbid = %(m)s RETURNING mbid",
+             {"u": auth.current_user()["id"], "m": requested_mbid()})
+    return jsonify(ok=True)
 
 
 @app.post("/api/events")
 @login_required
 def events():
-    if not request.is_json:
-        abort(415)
-    q = request.get_json() or {}
+    q = json_body()
+    mine = set(my_graph()["artists"])
+    wanted = {str(i) for i in q.get("ids") or []}
+    ids = sorted(mine & wanted if wanted else mine)
+    if not ids:
+        return jsonify([])
     upcoming = bool(q.get("upcoming"))
     if upcoming:
         when = f"""e.source IN ({OFFICIAL}) AND (
@@ -118,14 +207,14 @@ def events():
         SELECT e.source, e.source_id, e.artist_id, e.type, e.title, e.url, e.event_time, e.published_at,
                e.payload
         FROM events e
-        WHERE (cardinality(%(ids)s::text[]) = 0 OR e.artist_id = ANY(%(ids)s::text[]))
+        WHERE e.artist_id = ANY(%(ids)s::text[])
           AND (%(type)s::text = '' OR e.type = %(type)s::text)
           AND (%(source)s::text = '' OR e.source = %(source)s::text)
           AND (%(q)s::text = '' OR strpos(lower(e.title), lower(%(q)s::text)) > 0)
           AND {when}
         ORDER BY {order}
         LIMIT %(limit)s OFFSET %(offset)s"""
-    rows = run(sql, ids=list(q.get("ids") or []), type=q.get("type") or "", source=q.get("source") or "",
+    rows = run(sql, ids=ids, type=q.get("type") or "", source=q.get("source") or "",
                q=(q.get("q") or "").strip(), limit=max(0, min(int(q.get("limit", 50)), 200)),
                offset=max(int(q.get("offset", 0)), 0))
     for r in rows:

@@ -2,8 +2,7 @@ import sys
 import unittest
 from datetime import timedelta
 from pathlib import Path
-
-import psycopg
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -11,35 +10,19 @@ sys.path.insert(0, str(ROOT / "web"))
 
 import app as web
 import auth
-from stanner import artists, config, db
-from stanner.sources import event
+from stanner import artists, config, db, pipeline
+from stanner.sources import event, musicbrainz, youtube
+from tests_support import TestDatabase
 
-REAL_URL = config.DATABASE_URL
-TEST_DB = "stanner_test"
 PASSWORD = "correct-horse-battery"
+NEW = "11111111-1111-1111-1111-111111111111"
+GROUP = "22222222-2222-2222-2222-222222222222"
 
 
-def admin(sql):
-    with psycopg.connect(REAL_URL, autocommit=True, connect_timeout=3) as c:
-        c.execute(sql)
-
-
-class Database(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        try:
-            admin(f"DROP DATABASE IF EXISTS {TEST_DB}")
-        except psycopg.OperationalError as e:
-            raise unittest.SkipTest(f"no Postgres: {e}")
-        admin(f"CREATE DATABASE {TEST_DB}")
-        config.DATABASE_URL = REAL_URL.rsplit("/", 1)[0] + "/" + TEST_DB
-        db.setup()
-        db.setup()
-
-    @classmethod
-    def tearDownClass(cls):
-        config.DATABASE_URL = REAL_URL
-        admin(f"DROP DATABASE {TEST_DB}")
+class Database(TestDatabase):
+    def setUp(self):
+        super().setUp()
+        web._cache.clear()
 
     def test_pipeline_and_viewer(self):
         now = db.now()
@@ -71,6 +54,10 @@ class Database(unittest.TestCase):
         web._cache.clear()
         self.assertEqual(client.get("/api/graph").status_code, 401)
         register(client, "viewer@example.com")
+        self.assertEqual(client.get("/api/graph").get_json(), {"seeds": [], "artists": {}})
+        self.assertEqual(client.post("/api/events", json={}).get_json(), [])
+        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
+                    SELECT id, 'g', 'Group', 'group' FROM users WHERE email = 'viewer@example.com' RETURNING mbid""")
         graph = client.get("/api/graph").get_json()
         self.assertEqual((graph["seeds"], graph["artists"]["m"]["total"]), (["g"], 1))
 
@@ -91,6 +78,61 @@ class Database(unittest.TestCase):
             db.query(f"SELECT * FROM {view}")
 
         self.assertEqual(db.purge(["youtube"]), 1)
+
+    def test_follows(self):
+        db.load_rows("artists", [{"id": GROUP, "name": "Known", "kind": "group"}], db.ARTIST_FIELDS, truncate=False)
+        db.insert_events([event("youtube", "known1", GROUP, "video", "Known video", "u", published_at=db.now())])
+        web._cache.clear()
+        first, second = web.app.test_client(), web.app.test_client()
+        register(first, "first@example.com")
+        register(second, "second@example.com")
+
+        def post(client, path, mbid, token=True):
+            headers = {"X-CSRF-Token": client.get("/api/me").get_json()["csrf"]} if token else {}
+            return client.post(path, json={"mbid": mbid}, headers=headers)
+
+        self.assertEqual(post(first, "/api/follow", GROUP, token=False).status_code, 400)
+        self.assertEqual(post(first, "/api/follow", "not-an-id").status_code, 400)
+        with mock.patch.object(musicbrainz, "find", return_value=None):
+            self.assertEqual(post(first, "/api/follow", NEW).status_code, 404)
+        self.assertEqual(post(first, "/api/follow", GROUP).status_code, 200)
+        self.assertEqual(post(first, "/api/follow", GROUP).status_code, 200)
+        found = {"mbid": NEW, "name": "Fresh", "kind": "person", "detail": ""}
+        with mock.patch.object(musicbrainz, "find", return_value=found):
+            self.assertEqual(post(second, "/api/follow", NEW).status_code, 200)
+
+        self.assertEqual(first.get("/api/graph").get_json()["seeds"], [GROUP])
+        self.assertEqual(list(second.get("/api/graph").get_json()["artists"]), [NEW])
+        self.assertEqual([e["source_id"] for e in first.post("/api/events", json={}).get_json()], ["known1"])
+        self.assertEqual(second.post("/api/events", json={"ids": [GROUP]}).get_json(), [])
+
+        with mock.patch.object(musicbrainz, "search", return_value=(found,)):
+            self.assertTrue(second.get("/api/search?q=fresh").get_json()[0]["followed"])
+            self.assertFalse(first.get("/api/search?q=fresh").get_json()[0]["followed"])
+        self.assertEqual(web.app.test_client().get("/api/search?q=fresh").status_code, 401)
+
+        with mock.patch.object(web, "MAX_FOLLOWS", 1):
+            self.assertEqual(post(first, "/api/follow", NEW).status_code, 409)
+
+        with mock.patch.object(config, "load_follows", return_value={"follow": [], "overrides": {}}), \
+                mock.patch.object(musicbrainz, "crawl", return_value=({}, [], {})) as crawl, \
+                mock.patch.object(db, "load_rows"), mock.patch.object(artists, "write_cache", return_value=[]):
+            pipeline.refresh_artist_tree(False)
+        self.assertLessEqual({GROUP, NEW}, set(crawl.call_args.args[0]))
+
+        self.assertEqual(post(first, "/api/unfollow", GROUP).status_code, 200)
+        self.assertEqual(first.get("/api/graph").get_json()["artists"], {})
+        self.assertEqual(second.get("/api/graph").get_json()["seeds"], [NEW])
+
+    def test_new_artists_get_their_history(self):
+        db.insert_events([event("youtube", "old1", "old", "video", "t", "u", published_at=db.now())])
+        arts = [{"id": "old", "youtube_channel_id": "UCold"}, {"id": "fresh", "youtube_channel_id": "UCfresh"}]
+        pipeline.mark_new("youtube", arts)
+        long_ago = {"snippet": {"publishedAt": "2001-01-01T00:00:00Z", "title": "t",
+                                "resourceId": {"videoId": "x"}}}
+        with mock.patch.object(youtube, "_uploads", return_value=[[long_ago]]):
+            rows = youtube.fetch(arts, db.now())
+        self.assertEqual([r["artist_id"] for r in rows], ["fresh"])
 
     def test_accounts(self):
         client = web.app.test_client()

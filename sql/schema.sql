@@ -58,6 +58,23 @@ CREATE TABLE IF NOT EXISTS users (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS user_follows (
+  user_id bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  mbid text NOT NULL,
+  name text NOT NULL,
+  kind text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, mbid)
+);
+
+CREATE TABLE IF NOT EXISTS api_calls (
+  source text NOT NULL,
+  artist_id text NOT NULL,
+  called_at timestamptz NOT NULL DEFAULT now(),
+  ok boolean NOT NULL DEFAULT false
+);
+CREATE INDEX IF NOT EXISTS api_calls_source_when ON api_calls (source, called_at);
+
 CREATE OR REPLACE VIEW followed_artists AS
 WITH RECURSIVE tree AS (
   SELECT mbid AS id, NULL::text AS parent_id, mbid AS root_id, 0 AS depth

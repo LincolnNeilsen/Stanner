@@ -61,7 +61,7 @@ def insert_events(rows) -> int:
             ON CONFLICT (source, source_id) DO UPDATE
               SET title = EXCLUDED.title, url = EXCLUDED.url, event_time = EXCLUDED.event_time,
                   payload = EXCLUDED.payload
-              WHERE events.source = 'ticketmaster'""")
+              WHERE events.source IN ('ticketmaster', 'jambase')""")
     return new
 
 

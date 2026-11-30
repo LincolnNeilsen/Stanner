@@ -25,9 +25,10 @@ Plan and status: [`ROADMAP.md`](ROADMAP.md). How to run: [`README.md`](README.md
 ## Product and data sources
 - Support all genres. Nothing specific to one genre.
 - Non-commercial for now, commercial later. Use free tiers for data sources and services, and check each new source's terms for both before adding it.
-- Allowed: MusicBrainz (about 1 request per second), YouTube Data API, Ticketmaster (key awaiting approval).
+- Allowed: MusicBrainz (about 1 request per second), YouTube Data API, Ticketmaster (key awaiting approval), JamBase (free Developer plan, non-commercial only).
 - Don't add Reddit, Google News, Bandsintown or resold Google results.
-- JamBase is a future option. SeatGeek is on hold until its terms are read. Whether to keep setlist.fm is undecided.
+- JamBase calls stay under the cap in `JAMBASE_MONTHLY_CAP`; show its credit link wherever its data appears and leave its ticket links unchanged. A paid plan is needed before going commercial.
+- SeatGeek is on hold until its terms are read. Whether to keep setlist.fm is undecided.
 - Each source stays in its own module and tags its rows, so it can be switched off.
 - YouTube data must be refreshed or deleted within 30 days.
 - Before public sign-up: privacy policy and account deletion.

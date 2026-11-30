@@ -5,15 +5,18 @@ from datetime import timedelta
 
 from . import artists as artists_mod
 from . import config, db
-from .sources import musicbrainz, setlistfm, ticketmaster, youtube
+from .sources import jambase, musicbrainz, setlistfm, ticketmaster, youtube
 
-SOURCES = {m.NAME: m for m in (youtube, ticketmaster, musicbrainz, setlistfm)}
+SOURCES = {m.NAME: m for m in (youtube, ticketmaster, jambase, musicbrainz, setlistfm)}
 
 
 def refresh_artist_tree(dry_run: bool) -> list[dict]:
     f = config.load_follows()
+    if not dry_run:
+        extra = db.query("SELECT DISTINCT mbid FROM user_follows ORDER BY mbid")
+        f["follow"] = list(dict.fromkeys(f["follow"] + [r["mbid"] for r in extra]))
     if not f["follow"]:
-        raise RuntimeError("config/follows.toml has no followed artists")
+        raise RuntimeError("no followed artists in config/follows.toml or user accounts")
     print("Walking MusicBrainz tree...")
     try:
         arts, links, _ = musicbrainz.crawl(f["follow"], f["overrides"])
@@ -34,8 +37,18 @@ def refresh_artist_tree(dry_run: bool) -> list[dict]:
     return tree
 
 
+def mark_new(source: str, arts: list[dict]):
+    known = {r["artist_id"] for r in
+             db.query("SELECT DISTINCT artist_id FROM events WHERE source = %(s)s", {"s": source})}
+    for a in arts:
+        a["backfill"] = a["id"] not in known
+
+
 def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:
     mod = SOURCES[name]
+    if dry_run and getattr(mod, "METERED", False):
+        print(f"[{name}] skipped: a dry run would spend metered API calls")
+        return True
     started = db.now()
     run = {"run_id": uuid.uuid4().hex, "source": name, "mode": "live", "started_at": started,
            "rows_fetched": 0, "rows_new": 0, "watermark": None, "error": None}
@@ -46,6 +59,8 @@ def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:
             arts = artists_mod.followed(offline=dry_run)
         wm = None if dry_run or full else db.last_watermark(name)
         since = wm - timedelta(days=config.OVERLAP_DAYS) if wm else None
+        if since:
+            mark_new(name, arts)
         print(f"[{name}] {len(arts)} artists, since={since}")
         rows = mod.fetch(arts, since)
         run["rows_fetched"] = len(rows)
@@ -58,6 +73,8 @@ def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:
             return True
         if rows:
             run["rows_new"] = db.insert_events(rows)
+        if hasattr(mod, "settle"):
+            mod.settle()
         run.update(status="ok", watermark=started)
         notes = getattr(mod, "warnings", None)
         if notes:

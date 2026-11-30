@@ -1,4 +1,5 @@
 import re
+from functools import lru_cache
 
 from .. import config
 from ..http import RateLimiter, get
@@ -14,6 +15,8 @@ _HANDLE_RX = re.compile(r"youtube\.com/(@[\w.\-]+|user/[\w.\-]+|c/[\w.\-]+)")
 
 
 _RETRY = {"retries": 8, "backoff": 3}
+_QUICK = {"retries": 1, "backoff": 1}
+_LUCENE = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
 warnings: list[str] = []
 
 
@@ -30,6 +33,29 @@ def _english_name(a: dict) -> str:
         if al.get("locale") == "en" and al.get("primary"):
             return al["name"]
     return a["name"]
+
+
+def _kind(a: dict) -> str:
+    kind = (a.get("type") or "other").lower()
+    return kind if kind in ("group", "person") else "other"
+
+
+def _summary(a: dict) -> dict:
+    area = (a.get("area") or {}).get("name")
+    return {"mbid": a["id"], "name": _english_name(a), "kind": _kind(a),
+            "detail": ", ".join(x for x in (a.get("disambiguation"), area) if x)}
+
+
+@lru_cache(maxsize=256)
+def search(text: str) -> tuple[dict, ...]:
+    query = _LUCENE.sub(r"\\\1", text.lower())
+    d = get(f"{API}/artist", params={"query": query, "limit": 15, "fmt": "json"}, limiter=_limit, **_QUICK).json()
+    return tuple(_summary(a) for a in d.get("artists", []))
+
+
+def find(mbid: str) -> dict | None:
+    r = get(f"{API}/artist/{mbid}", params={"inc": "aliases", "fmt": "json"}, limiter=_limit, ok404=True, **_QUICK)
+    return _summary(r.json()) if r is not None else None
 
 
 def _youtube_channel(a: dict) -> str | None:
@@ -63,7 +89,7 @@ def crawl(follows: list[str], overrides: dict) -> tuple[dict, list, dict]:
         artists[mbid] = {
             "id": mbid, "mbid": mbid, "mb_name": a["name"],
             "name": ov.get("name") or _english_name(a),
-            "kind": kind if kind in ("group", "person") else "other",
+            "kind": _kind(a),
             "youtube_channel_id": ov.get("youtube_channel_id") or _youtube_channel(a),
         }
         print(f"  [{depth}] {artists[mbid]['name']} ({kind})")
@@ -82,6 +108,8 @@ def crawl(follows: list[str], overrides: dict) -> tuple[dict, list, dict]:
                 links.append({"parent_id": mbid, "child_id": other["id"], "relation": rel,
                               "ended": bool(r.get("ended"))})
                 queue.append((other["id"], depth + 1))
+    if any(m not in artists for m, _ in queue):
+        warnings.append(f"artist limit of {config.MAX_ARTISTS} reached; some artists were left out")
     return artists, links, raw
 
 

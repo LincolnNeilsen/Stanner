@@ -6,7 +6,7 @@ Written 2026-11-30. Demo: Thu 12/3. Goals come from `INITIAL_DESIGN.md`; this re
 - Working: hourly ingest (YouTube Data API), daily ingest (MusicBrainz, setlist.fm), local Flask viewer.
 - Done 11/30: Reddit and Google News removed (terms of use), YouTube moved to the Data API, hourly runs green, hourly heartbeat pinging.
 - **Ticketmaster is not running:** key requested, waiting on Ticketmaster's approval; not in `hourly.yml`.
-- Not started: accounts, per-user follows, next-event query, best concert, tours, pricing, `.ics`, hosting.
+- Not started: next-event query, best concert, tours, pricing, `.ics`, hosting.
 
 ## Scope
 - **All genres.** Nothing source-specific to K-pop; users follow any MusicBrainz artist.
@@ -40,7 +40,7 @@ Why this shape (decided 11/30 over RDS and over Lambda + Aurora DSQL):
 | Ticketmaster Discovery | about 5,000 calls/day | Terms bar revenue from API use: apply for a partner key (not guaranteed) | Primary concert source; key awaiting approval |
 | MusicBrainz | about 1 request/second | Arrange API use with MetaBrainz, or self-host the CC0 core data | Keep |
 | YouTube Data API | 10,000 units/day (about 400 channels hourly) | Allowed with conditions | Keep |
-| JamBase | 1,000 calls/month, then 5 cents each | Paid plan, from $500/month | Future option; skipped for now |
+| JamBase | 1,000 calls/month, then 5 cents each | Paid plan, from $500/month | In use on the free plan, capped |
 | setlist.fm | non-commercial only | Needs permission | **Undecided**; recommend removing (stored history conflicts with caching terms) |
 | SeatGeek | not confirmed | Not reviewed | On hold until terms are read |
 
@@ -50,7 +50,7 @@ Rules:
 - Each source stays its own module and every row is tagged by source, so any can be switched off. No core feature may depend only on a non-commercial source.
 - YouTube: refresh or delete stored API data every 30 days (phase 3), strip old view counts, link YouTube's terms in the app.
 - Ticketmaster: refresh listings, link to the event page, remove content within 24 hours on request.
-- JamBase, if added later: cap calls at the free limit, show their credit and unmodified ticket links, delete stored data within 30 days of leaving.
+- JamBase: calls are capped below the free limit, with their credit and unmodified ticket links; delete stored data within 30 days of leaving.
 - Before charging or showing ads: contact Ticketmaster and MetaBrainz.
 - Before public sign-up: privacy policy and account deletion (phase 4).
 
@@ -85,6 +85,8 @@ Each phase ends with a check. Don't start the next until it passes.
 
 ### 3. Concerts and the two questions (Wed 12/2)
 - [ ] If the key isn't approved yet, build and test against a sample response from the API docs.
+- [x] JamBase source for upcoming shows of directly followed artists, weekly, capped per 31 days.
+- [ ] Check JamBase against a live response once the key is in `.env`.
 - [ ] Ticketmaster on: store price range, on-sale status, venue lat/lon.
 - [ ] Save each artist's Ticketmaster ID and query by it; name matching mixes up artists across genres.
 - [ ] Add non-K-pop, non-country artists to test coverage.
@@ -95,12 +97,12 @@ Each phase ends with a check. Don't start the next until it passes.
 **Check:** each followed artist shows a next concert or "none announced".
 
 ### 4. Multi-user app (Wed to Thu morning)
-- [ ] `users`, `user_follows`; artist search (MusicBrainz) and follow / unfollow.
+- [x] `users`, `user_follows`; artist search (MusicBrainz) and follow / unfollow.
 - [x] Landing page, register, log in, log out (email and password in Postgres, `web/auth.py`), replaceable by Cognito.
 - [ ] Privacy policy and account deletion before public sign-up.
 - [ ] Limit pipeline status and error text to an admin account.
-- [ ] Pipeline follows the union of `follows.toml` and `user_follows`. New follows fill in on the next ingest run. Cap follows per user.
-- [ ] Per-user feed and upcoming concerts.
+- [x] Pipeline follows the union of `follows.toml` and `user_follows`. New follows fill in on the next ingest run. Cap follows per user.
+- [x] Per-user feed and upcoming concerts.
 - [ ] Best concert: rank by distance (home location on the user), date, price; missing price stays neutral.
 - [ ] `.ics` download per show. Conflict flag only if time allows (needs the user's calendar uploaded or linked).
 
@@ -139,4 +141,4 @@ Each phase ends with a check. Don't start the next until it passes.
 **Fallback:** if phase 2 isn't passing by Tuesday night, keep reading BigQuery from the container and move the database after the demo.
 
 ## Later
-JamBase as a second concert source (14-day trial on about 20 artists first; match duplicates on artist, date, venue), tiered YouTube checks past 400 channels, user or artist event submissions (needs moderation), Google Calendar sync, email digest (SES), custom domain, queue between fetch and load (SQS), `tours` table.
+Matching duplicate concerts across Ticketmaster, JamBase and setlist.fm on artist, date and venue, tiered YouTube checks past 400 channels, user or artist event submissions (needs moderation), Google Calendar sync, email digest (SES), custom domain, queue between fetch and load (SQS), `tours` table.

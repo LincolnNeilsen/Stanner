@@ -1,4 +1,5 @@
 import re
+import threading
 import time
 
 import requests
@@ -34,12 +35,14 @@ class RateLimiter:
     def __init__(self, min_interval: float):
         self.min_interval = min_interval
         self._last = 0.0
+        self._lock = threading.Lock()
 
     def wait(self):
-        delta = time.monotonic() - self._last
-        if delta < self.min_interval:
-            time.sleep(self.min_interval - delta)
-        self._last = time.monotonic()
+        with self._lock:
+            delta = time.monotonic() - self._last
+            if delta < self.min_interval:
+                time.sleep(self.min_interval - delta)
+            self._last = time.monotonic()
 
 
 def get(url, *, params=None, headers=None, limiter: RateLimiter | None = None, ok404=False,

@@ -61,10 +61,11 @@ def fetch(artists: list[dict], since) -> list[dict]:
         ch = a.get("youtube_channel_id")
         if not ch:
             continue
+        cutoff = None if a.get("backfill") else since
         for items in _uploads(ch):
-            new = [i for i in items if not since or _published(i) >= since]
+            new = [i for i in items if not cutoff or _published(i) >= cutoff]
             rows += seed_events(new, a["id"], ch)
-            if not since or len(new) < len(items):
+            if not cutoff or len(new) < len(items):
                 break
     return rows
 

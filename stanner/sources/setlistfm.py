@@ -40,6 +40,9 @@ def to_event(s: dict, artist_id: str) -> dict:
 def fetch(artists: list[dict], since) -> list[dict]:
     rows = []
     for a in artists:
+        if a.get("backfill"):
+            rows += [to_event(s, a["id"]) for s in seed_fetch(a["id"])]
+            continue
         p = 1
         while True:
             d = page(a["id"], p)

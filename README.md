@@ -7,7 +7,7 @@ The scheduled GitHub Actions on `main` still write to BigQuery and stay that way
 ## Layout
 | Path | What |
 |---|---|
-| `config/follows.toml` | Artists you follow (MusicBrainz IDs) plus per-artist overrides |
+| `config/follows.toml` | Artists always ingested (MusicBrainz IDs) plus per-artist overrides |
 | `sql/schema.sql` | Tables and views |
 | `stanner/db.py` | Postgres access |
 | `stanner/sources/` | One fetcher per source |
@@ -21,7 +21,7 @@ Needs Docker Desktop and a `.env` file (copy `.env.example` and fill in the API 
 ```powershell
 docker compose up -d --build                                  # Postgres + viewer on http://127.0.0.1:5000
 docker compose run --rm app python -m stanner setup           # tables and views (the web app also does this on start)
-docker compose run --rm app python -m stanner run musicbrainz # ingest by hand (sources: musicbrainz setlistfm youtube ticketmaster)
+docker compose run --rm app python -m stanner run musicbrainz # ingest by hand (sources: musicbrainz setlistfm youtube ticketmaster jambase)
 docker compose run --rm app python -m unittest discover tests
 docker compose down                                           # add -v to also erase the database
 ```
@@ -35,14 +35,28 @@ docker compose -f compose.yaml -f compose.bigquery.yaml run --rm app sh -c "pip 
 ```
 
 ## Web app
-`/` is the landing page. Register or log in to reach the dashboard at `/app`; log out from the bottom of the sidebar. Passwords are stored hashed in Postgres. Every account sees the same follows until per-user follows are built.
+`/` is the landing page. Register or log in to reach the dashboard at `/app`; log out from the bottom of the sidebar. Passwords are stored hashed in Postgres. Each account has its own follows (up to 50): use **+ Add artists** to search MusicBrainz, then follow or unfollow. A new account starts empty.
+
+Ingest covers the artists in `config/follows.toml` plus everything any account follows. A newly followed artist shows no events, members or sub-units until ingest runs; run `musicbrainz` first, then the other sources:
+```powershell
+docker compose run --rm app python -m stanner run musicbrainz youtube setlistfm
+```
 
 Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts, upcoming events, and pipeline status.
 
 ## Roadmap
 Plan, data source terms and limits: [`ROADMAP.md`](ROADMAP.md).
 
-**Potential future source:** [JamBase](https://data.jambase.com/) as a second concert source beside Ticketmaster. Skipped for now. The free plan is non-commercial, 1,000 calls a month (then 5 cents each) and requires attribution.
+## JamBase
+Concert source from [JamBase](https://data.jambase.com/). Put the key in `.env` as `JAMBASE_API_KEY`, then:
+```powershell
+docker compose up -d
+docker compose run --rm app python -m stanner run musicbrainz jambase
+```
+- **Plan:** the free Developer plan is non-commercial, with 1,000 calls a month, then 5 cents each. It is not hard-capped by JamBase.
+- **Cap:** `JAMBASE_MONTHLY_CAP` (default 900) limits attempts in any rolling 31 days. It counts only calls recorded in this database, so calls made elsewhere with the same key are extra. Erasing the database erases the count.
+- **Coverage:** directly followed artists only (not their members or sub-units), each at most once every 7 days, which fits about 200 artists. Upcoming shows only. A dry run makes no calls.
+- **Terms:** show the "Concert data by JamBase" link, leave ticket links unchanged, and run `python -m stanner purge jambase` within 30 days if the account ends.
 
 ## Design notes
 - **Artist tree.** Each seed follow is expanded through MusicBrainz `member of band` and `subgroup` relations, to any depth (cap 6). Members' own release groups are their solo activity.

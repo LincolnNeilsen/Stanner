@@ -68,8 +68,9 @@ def csrf_token() -> str:
     return session["csrf"]
 
 
-def _check_csrf():
-    sent, real = request.form.get("csrf", ""), session.get("csrf", "")
+def check_csrf():
+    sent = request.form.get("csrf") or request.headers.get("X-CSRF-Token", "")
+    real = session.get("csrf", "")
     if not real or not secrets.compare_digest(sent.encode(), real.encode()):
         abort(400, "This form expired. Go back, reload the page and try again.")
 
@@ -91,7 +92,7 @@ def register():
         return redirect(url_for("dashboard"))
     if request.method == "GET":
         return _form_page("register.html")
-    _check_csrf()
+    check_csrf()
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
     if len(email) > 254 or not _EMAIL.fullmatch(email):
@@ -115,7 +116,7 @@ def login():
         return redirect(url_for("dashboard"))
     if request.method == "GET":
         return _form_page("login.html")
-    _check_csrf()
+    check_csrf()
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")[:MAX_PASSWORD + 1]
     key, now = (request.remote_addr, email), time.monotonic()
@@ -134,6 +135,6 @@ def login():
 
 @bp.post("/logout")
 def logout():
-    _check_csrf()
+    check_csrf()
     session.clear()
     return redirect(url_for("landing"))
