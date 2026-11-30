@@ -3,11 +3,15 @@
 Written 2026-11-30. Demo: Thu 12/3. Goals come from `INITIAL_DESIGN.md`; this replaces its daily plan and hosting choices.
 
 ## Where things stand
-- Working: daily ingest (MusicBrainz, setlist.fm), the YouTube fetcher, local Flask viewer.
-- **Hourly runs are failing:** caused by the Reddit fetcher (combined feed 404). Reddit and Google News are removed (terms of use) and YouTube moved to the Data API; not yet pushed.
-- **Heartbeat is likely silent:** workflows read secrets `HOURLYINGEST` / `DAILYINGEST`; the repo only has `HC_PING_HOURLY`.
-- **Ticketmaster is not running:** no repo secret, local key empty or placeholder, removed from `hourly.yml`.
+- Working: hourly ingest (YouTube Data API), daily ingest (MusicBrainz, setlist.fm), local Flask viewer.
+- Done 11/30: Reddit and Google News removed (terms of use), YouTube moved to the Data API, hourly runs green, hourly heartbeat pinging.
+- **Daily heartbeat is not set up:** the repo has no `DAILYINGEST` secret.
+- **Ticketmaster is not running:** no repo secret, local key empty or placeholder, not in `hourly.yml`.
 - Not started: accounts, per-user follows, next-event query, best concert, tours, pricing, `.ics`, hosting.
+
+## Scope
+- **All genres.** Nothing source-specific to K-pop; users follow any MusicBrainz artist.
+- **Non-commercial now, commercial later.** Free tiers for data sources and other services. AWS costs will be funded.
 
 ## Target architecture (us-east-2)
 | Need | AWS | Replaces |
@@ -25,22 +29,36 @@ Why this shape:
 - A public-subnet EC2 reaches the APIs and RDS with no NAT gateway or load balancer.
 - One database removes the cross-store join problem, and the BigQuery no-DML rewrite and 60-day table expiry go away.
 
-**Cost:** not $0 by default. Expect roughly $25-35/month at list price (EC2, RDS, public IPv4); credits or free tier may cover it. Check the pricing calculator and set the budget alarm first. Cheaper option: Postgres on the same EC2 with nightly `pg_dump` to S3.
+**Cost:** AWS will be funded. Expect roughly $25-35/month at list price (EC2, RDS, public IPv4), an estimate to check in the pricing calculator. Set the budget alarm first.
 
-## Data source rules
-- Keep the project non-commercial (MusicBrainz and setlist.fm require it without a separate agreement; Ticketmaster bars revenue from the API).
-- YouTube: refresh or delete stored API data every 30 days (refresh job, phase 4), strip old view counts, link YouTube's terms in the app. Quota allows roughly 400 channels hourly.
+## Data sources
+| Source | Free limit | Before going commercial | Status |
+|---|---|---|---|
+| Ticketmaster Discovery | about 5,000 calls/day | Terms bar revenue from API use: get permission or a partner arrangement | Primary concert source; needs key |
+| MusicBrainz | about 1 request/second | Arrange API use with MetaBrainz, or self-host the CC0 core data | Keep |
+| YouTube Data API | 10,000 units/day (about 400 channels hourly) | Allowed with conditions | Keep |
+| JamBase | 1,000 calls/month, then 5 cents each | Paid plan, from $500/month | Future option; skipped for now |
+| setlist.fm | non-commercial only | Needs permission | **Undecided**; recommend removing (stored history conflicts with caching terms) |
+| SeatGeek | not confirmed | Not reviewed | On hold until terms are read |
+
+Ruled out: Reddit, Google News, Bandsintown (no keys for personal projects), Google Events resellers.
+
+Rules:
+- Each source stays its own module and every row is tagged by source, so any can be switched off. No core feature may depend only on a non-commercial source.
+- YouTube: refresh or delete stored API data every 30 days (phase 4), strip old view counts, link YouTube's terms in the app.
 - Ticketmaster: refresh listings, link to the event page, remove content within 24 hours on request.
-- **Undecided:** setlist.fm allows only short-term caching and requires attribution; we store years of history. Recommendation: remove it.
+- JamBase, if added later: cap calls at the free limit, show their credit and unmodified ticket links, delete stored data within 30 days of leaving.
+- Before charging or showing ads: contact Ticketmaster and MetaBrainz.
 - Before public sign-up: privacy policy and account deletion (phase 5).
 
 ## Phases
 Each phase ends with a check. Don't start the next until it passes.
 
 ### 0. Stop the bleeding (Mon 11/30)
-- [ ] Remove Reddit and Google News, move YouTube to the Data API; push.
-- [ ] Redact `apikey=` / `key=` from errors before they are logged or stored (needed before anything is public).
-- [ ] Fix the healthchecks secret names.
+- [x] Remove Reddit and Google News, move YouTube to the Data API; push.
+- [ ] Redact Ticketmaster's `apikey=` from errors before they are logged or stored (YouTube already sends its key in a header).
+- [x] Hourly healthcheck.
+- [ ] Daily healthcheck: add the `DAILYINGEST` secret.
 - [ ] Get the Ticketmaster key (approval is outside your control, so chase it now).
 
 **Check:** one green hourly run, and healthchecks shows a ping.
@@ -72,6 +90,9 @@ Each phase ends with a check. Don't start the next until it passes.
 
 ### 4. Concerts and the two questions (Wed 12/2)
 - [ ] Ticketmaster on: store price range, on-sale status, venue lat/lon.
+- [ ] Save each artist's Ticketmaster ID and query by it; name matching mixes up artists across genres.
+- [ ] Add non-K-pop, non-country artists to test coverage.
+- [ ] YouTube 30-day refresh job.
 - [ ] "Next ___ for artist": one query (includes the member tree), one endpoint, one UI control.
 - [ ] Tours: a view grouping concerts by artist + tour name. No `tours` table yet.
 
@@ -103,4 +124,4 @@ Each phase ends with a check. Don't start the next until it passes.
 **Fallback:** if phase 2 isn't passing by Tuesday night, host the app on EC2 still reading BigQuery and move the database after the demo (accounts then need RDS alongside it).
 
 ## Later
-Google Calendar sync, email digest (SES), custom domain, queue between fetch and load (SQS), `tours` table.
+JamBase as a second concert source (14-day trial on about 20 artists first; match duplicates on artist, date, venue), tiered YouTube checks past 400 channels, user or artist event submissions (needs moderation), Google Calendar sync, email digest (SES), custom domain, queue between fetch and load (SQS), `tours` table.
