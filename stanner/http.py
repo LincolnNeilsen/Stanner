@@ -1,3 +1,4 @@
+import re
 import time
 
 import requests
@@ -7,6 +8,7 @@ from urllib3.util.retry import Retry
 from . import config
 
 _sessions: dict[tuple, requests.Session] = {}
+_KEY_PARAM = re.compile(r"([?&](?:apikey|api_key|key)=)[^&\s'\"]+", re.IGNORECASE)
 
 
 def session(retries: int = 4, backoff: float = 2) -> requests.Session:
@@ -47,8 +49,18 @@ def get(url, *, params=None, headers=None, limiter: RateLimiter | None = None, o
         retries: int = 4, backoff: float = 2):
     if limiter:
         limiter.wait()
-    r = session(retries, backoff).get(url, params=params, headers=headers, timeout=30)
-    if ok404 and r.status_code == 404:
-        return None
-    r.raise_for_status()
+    try:
+        r = session(retries, backoff).get(url, params=params, headers=headers, timeout=30)
+        if ok404 and r.status_code == 404:
+            return None
+        r.raise_for_status()
+    except requests.RequestException as e:
+        # Errors quote the full URL, and they end up in logs and ingest_runs.error.
+        # `from None` also drops the chained urllib3 error, which quotes it too.
+        raise type(e)(redact(str(e)), response=e.response) from None
     return r
+
+
+def redact(text: str) -> str:
+    """Mask API keys passed as query parameters (Ticketmaster accepts no other way)."""
+    return _KEY_PARAM.sub(r"\1***", text)
