@@ -110,7 +110,7 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
   <header>
     <span class="eyebrow">CS 452 · Build a Pipeline</span>
     <h1>Stanner: artist activity pipeline</h1>
-    <p class="lede">Tracks releases, official videos, concerts and news for 39 followed artists, expanded to 224 through their members and sub-units. History was bulk-loaded once; new data arrives every hour on its own.</p>
+    <p class="lede">Tracks releases, official videos and concerts for 39 followed artists, expanded to 224 through their members and sub-units. History was bulk-loaded once; new data arrives every hour on its own.</p>
   </header>
 
   <figure>
@@ -140,18 +140,14 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
         <rect class="box" x="20" y="80" width="200" height="56" rx="6"/>
         <text class="t" x="32" y="103">MusicBrainz API</text><text class="s" x="32" y="122">artist tree · releases</text>
         <rect class="box" x="20" y="150" width="200" height="56" rx="6"/>
-        <text class="t" x="32" y="173">YouTube</text><text class="s" x="32" y="192">RSS live · Data API seed</text>
+        <text class="t" x="32" y="173">YouTube</text><text class="s" x="32" y="192">Data API</text>
         <rect class="box" x="20" y="220" width="200" height="56" rx="6"/>
         <text class="t" x="32" y="243">setlist.fm API</text><text class="s" x="32" y="262">past concerts</text>
-        <rect class="box" x="20" y="290" width="200" height="56" rx="6"/>
-        <text class="t" x="32" y="313">Google News RSS</text><text class="s" x="32" y="332">headlines, filtered</text>
-        <rect class="box" x="20" y="360" width="200" height="56" rx="6"/>
-        <text class="t" x="32" y="383">Reddit RSS</text><text class="s" x="32" y="402">fan-sub update posts</text>
         <rect class="box dash pend" x="20" y="430" width="200" height="56" rx="6"/>
         <text class="t" x="32" y="453">Ticketmaster API</text><text class="sp" x="32" y="472">upcoming · key pending</text>
 
         <!-- source bus -->
-        <path class="wire" d="M220 108 H245 M220 178 H245 M220 248 H245 M220 318 H245 M220 388 H245 M220 458 H245 M245 108 V485"/>
+        <path class="wire" d="M220 108 H245 M220 178 H245 M220 248 H245 M220 458 H245 M245 108 V485"/>
         <path class="wire" d="M245 228 H284" marker-end="url(#ah)"/>
         <path class="wire" d="M245 485 H284" marker-end="url(#ah)"/>
 
@@ -165,7 +161,7 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
         <text class="s" x="298" y="180">GitHub cron (:17) as backup</text>
         <path class="wire" d="M420 186 V194" marker-end="url(#ah)"/>
         <rect class="box" x="286" y="196" width="268" height="44" rx="6"/>
-        <text class="t" x="298" y="214">hourly.yml · every hour</text><text class="s" x="298" y="231">youtube · news · reddit</text>
+        <text class="t" x="298" y="214">hourly.yml · every hour</text><text class="s" x="298" y="231">youtube</text>
         <rect class="box" x="286" y="248" width="268" height="44" rx="6"/>
         <text class="t" x="298" y="266">daily.yml · 09:41 UTC</text><text class="s" x="298" y="283">musicbrainz · setlistfm</text>
         <path class="wire" d="M420 292 V298" marker-end="url(#ah)"/>
@@ -281,7 +277,7 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
     <div class="tablewrap">
       <table>
         <tr><th>Stage</th><th>Technology</th><th>Why</th></tr>
-        <tr><td>1 · Sources</td><td>MusicBrainz, YouTube, setlist.fm, Google News, Reddit. Ticketmaster once its key is approved.</td>
+        <tr><td>1 · Sources</td><td>MusicBrainz, YouTube, setlist.fm. Ticketmaster once its key is approved.</td>
           <td>Each covers one kind of activity: releases and the member tree, official videos and teasers, concerts, press. All are free. MusicBrainz IDs tie them together, and setlist.fm looks artists up by MusicBrainz ID directly.</td></tr>
         <tr><td>2 · Ingestion</td><td>GitHub Actions running Python, triggered hourly by cron-job.org (GitHub's own cron as backup). Seed run once from a laptop.</td>
           <td>Free for public repos, version-controlled, and runs while the laptop sleeps. GitHub's scheduler started only 3 of the first ~17 hourly slots, so an external scheduler calls the workflow-dispatch API, which GitHub runs right away. Fast feeds run hourly; MusicBrainz and setlist.fm run daily because they change slowly and MusicBrainz allows 1 request per second. The seed is a separate bulk path: pulled once, saved raw, then bulk-loaded.</td></tr>

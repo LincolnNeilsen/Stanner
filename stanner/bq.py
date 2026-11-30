@@ -25,7 +25,6 @@ ARTIST_FIELDS = [
     ("mbid", "STRING"),
     ("kind", "STRING"),
     ("youtube_channel_id", "STRING"),
-    ("subreddit", "STRING"),
     ("updated_at", "TIMESTAMP"),
 ]
 LINK_FIELDS = [("parent_id", "STRING"), ("child_id", "STRING"), ("relation", "STRING"), ("ended", "BOOL")]

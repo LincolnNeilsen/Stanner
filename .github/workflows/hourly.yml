@@ -44,7 +44,7 @@ jobs:
           TICKETMASTER_API_KEY: ${{ secrets.TICKETMASTER_API_KEY }}
           MUSICBRAINZ_USER_AGENT: ${{ secrets.MUSICBRAINZ_USER_AGENT || 'Stanner/0.1 (https://github.com/LincolnNeilsen/Stanner)' }}
         # ticketmaster: add back to this list once the developer account is approved
-        run: python -m stanner run youtube news reddit
+        run: python -m stanner run youtube
       - name: Ping healthchecks (success)
         if: success()
         run: '[ -z "$HC_URL" ] || curl -fsS -m 10 --retry 3 "$HC_URL" || true'

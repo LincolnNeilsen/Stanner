@@ -1,8 +1,6 @@
-"""YouTube: channel RSS for live (no key), Data API playlistItems for the back catalog (seed)."""
+"""YouTube Data API: playlistItems on each channel's uploads playlist (live and seed)."""
 
 from datetime import datetime
-
-import feedparser
 
 from .. import config
 from ..classify import classify_video
@@ -12,6 +10,11 @@ from . import event
 NAME = "youtube"
 API = "https://www.googleapis.com/youtube/v3"
 _limit = RateLimiter(0.5)
+
+
+def _auth() -> dict:
+    """Key goes in a header so it never appears in URLs, error messages or logs."""
+    return {"X-Goog-Api-Key": config.YOUTUBE_API_KEY}
 
 
 def resolve_handle(handle: str) -> str | None:
@@ -24,63 +27,60 @@ def resolve_handle(handle: str) -> str | None:
         params = {"forUsername": handle[5:]}
     else:
         params = {"forHandle": "@" + handle.split("/", 1)[1]}
-    d = get(f"{API}/channels", params={"part": "id", "key": config.YOUTUBE_API_KEY, **params},
-            limiter=_limit).json()
+    d = get(f"{API}/channels", params={"part": "id", **params},
+            headers=_auth(), limiter=_limit).json()
     items = d.get("items") or []
     return items[0]["id"] if items else None
 
 
-def _event(video_id, title, published: datetime, artist_id, channel_id, extra=None):
+def _event(video_id, title, published: datetime, artist_id, channel_id):
     return event(NAME, video_id, artist_id, classify_video(title), title,
                  f"https://www.youtube.com/watch?v={video_id}", published_at=published,
-                 payload={"channel_id": channel_id, **(extra or {})})
+                 payload={"channel_id": channel_id})
+
+
+def _published(item: dict) -> datetime:
+    return datetime.fromisoformat(item["snippet"]["publishedAt"].replace("Z", "+00:00"))
+
+
+def _uploads(channel_id: str):
+    """Yield pages of a channel's uploads, newest first. 1 quota unit per page of 50 (10k/day)."""
+    if not config.YOUTUBE_API_KEY:
+        raise RuntimeError("YOUTUBE_API_KEY is not set")
+    params = {"part": "snippet", "playlistId": "UU" + channel_id[2:], "maxResults": 50}
+    while True:
+        r = get(f"{API}/playlistItems", params=params, headers=_auth(), limiter=_limit, ok404=True)
+        if r is None:
+            print(f"  youtube: no uploads found for channel {channel_id}")
+            return
+        d = r.json()
+        yield d.get("items", [])
+        if not d.get("nextPageToken"):
+            return
+        params["pageToken"] = d["nextPageToken"]
 
 
 def fetch(artists: list[dict], since) -> list[dict]:
+    """Page back until the watermark. No watermark: newest page only (history comes from the seed)."""
     rows = []
     for a in artists:
         ch = a.get("youtube_channel_id")
         if not ch:
             continue
-        r = get("https://www.youtube.com/feeds/videos.xml", params={"channel_id": ch}, limiter=_limit, ok404=True)
-        if r is None:
-            print(f"  youtube: channel {ch} not found for {a['name']}")
-            continue
-        for e in feedparser.parse(r.content).entries:
-            published = datetime.fromisoformat(e.published)
-            if since and published < since:
-                continue
-            rows.append(_event(e.yt_videoid, e.title, published, a["id"], ch,
-                               {"views": (e.get("media_statistics") or {}).get("views")}))
+        for items in _uploads(ch):
+            new = [i for i in items if not since or _published(i) >= since]
+            rows += seed_events(new, a["id"], ch)
+            if not since or len(new) < len(items):
+                break
     return rows
 
 
 # ---------- seed (back catalog) ----------
 def seed_fetch(channel_id: str) -> list[dict]:
-    """All uploads for a channel via the uploads playlist. ~1 quota unit per 50 videos."""
-    if not config.YOUTUBE_API_KEY:
-        raise RuntimeError("YOUTUBE_API_KEY is required for the YouTube back-catalog seed")
-    playlist = "UU" + channel_id[2:]
-    items, token = [], None
-    while True:
-        params = {"part": "snippet", "playlistId": playlist, "maxResults": 50, "key": config.YOUTUBE_API_KEY}
-        if token:
-            params["pageToken"] = token
-        r = get(f"{API}/playlistItems", params=params, limiter=_limit, ok404=True)
-        if r is None:
-            return items
-        d = r.json()
-        items += d.get("items", [])
-        token = d.get("nextPageToken")
-        if not token:
-            return items
+    return [i for page in _uploads(channel_id) for i in page]
 
 
 def seed_events(items: list[dict], artist_id: str, channel_id: str) -> list[dict]:
-    rows = []
-    for it in items:
-        s = it["snippet"]
-        vid = s["resourceId"]["videoId"]
-        published = datetime.fromisoformat(s["publishedAt"].replace("Z", "+00:00"))
-        rows.append(_event(vid, s["title"], published, artist_id, channel_id))
-    return rows
+    return [_event(i["snippet"]["resourceId"]["videoId"], i["snippet"]["title"], _published(i),
+                   artist_id, channel_id)
+            for i in items if i["snippet"]["title"] not in ("Private video", "Deleted video")]

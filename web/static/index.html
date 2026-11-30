@@ -9,7 +9,7 @@
   --bg: #f6f6f4; --panel: #ffffff; --panel-2: #f0efec; --text: #1c1c1a; --muted: #6b6a65;
   --line: #e2e0db; --accent: #3d5afe; --accent-soft: #e8ecff;
   --release: #2e7d32; --video: #c62828; --announcement: #8e24aa; --appearance: #ef6c00;
-  --concert: #00838f; --news: #546e7a;
+  --concert: #00838f;
   --ok: #2e7d32; --err: #c62828;
 }
 @media (prefers-color-scheme: dark) {
@@ -17,7 +17,7 @@
     --bg: #141413; --panel: #1d1d1b; --panel-2: #262624; --text: #ecebe6; --muted: #9b9a94;
     --line: #33332f; --accent: #8c9eff; --accent-soft: #262b45;
     --release: #81c784; --video: #ef9a9a; --announcement: #ce93d8; --appearance: #ffb74d;
-    --concert: #4dd0e1; --news: #b0bec5; --ok: #81c784; --err: #ef9a9a;
+    --concert: #4dd0e1; --ok: #81c784; --err: #ef9a9a;
   }
 }
 * { box-sizing: border-box; }
@@ -34,7 +34,6 @@ aside { background: var(--panel); border-right: 1px solid var(--line); display: 
 .home-btn:hover { border-color: var(--accent); text-decoration: none; }
 .home-btn.active { background: var(--accent-soft); border-color: var(--accent); }
 .back { display: inline-block; margin-bottom: 10px; font-size: 13px; }
-.topic { font-size: 11px; color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 0 6px; }
 .soon { color: var(--accent); font-weight: 600; }
 input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .tree { overflow-y: auto; padding: 0 6px 16px; flex: 1; }
@@ -78,7 +77,7 @@ button:hover { border-color: var(--accent); }
 .ev .meta { color: var(--muted); font-size: 12px; margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .pill { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid currentColor; text-transform: lowercase; }
 .pill.release { color: var(--release); } .pill.video { color: var(--video); } .pill.announcement { color: var(--announcement); }
-.pill.concert { color: var(--concert); } .pill.news { color: var(--news); }
+.pill.concert { color: var(--concert); }
 .more { padding: 12px; text-align: center; border-top: 1px solid var(--line); }
 .empty, .loading { padding: 24px; text-align: center; color: var(--muted); }
 table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 13px; }
@@ -111,10 +110,10 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
   <main><div class="wrap" id="view"><div class="loading">Loading…</div></div></main>
 </div>
 <script>
-// release/announcement/video: official sources only · concert: setlist.fm/Ticketmaster · news: third-party
-const TYPES = ["release", "announcement", "video", "concert", "news"];
-const LABEL = { release: "Releases", video: "Videos", announcement: "Announcements", concert: "Concerts", news: "News" };
-const SOURCES = { youtube: "YouTube", news: "Google News", reddit: "Reddit", setlistfm: "setlist.fm", musicbrainz: "MusicBrainz", ticketmaster: "Ticketmaster" };
+// release/announcement/video: official sources only · concert: setlist.fm/Ticketmaster
+const TYPES = ["release", "announcement", "video", "concert"];
+const LABEL = { release: "Releases", video: "Videos", announcement: "Announcements", concert: "Concerts" };
+const SOURCES = { youtube: "YouTube", setlistfm: "setlist.fm", musicbrainz: "MusicBrainz", ticketmaster: "Ticketmaster" };
 let G = null;                       // graph from /api/graph
 const expanded = new Set();
 let current = null;
@@ -194,7 +193,6 @@ function eventHtml(e, showArtist) {
   const when = e.type === "concert" || !e.published_at ? e.event_time : e.published_at;
   const thumb = e.source === "youtube" ? `<img loading="lazy" src="https://i.ytimg.com/vi/${encodeURIComponent(e.source_id)}/mqdefault.jpg" alt="">` : "";
   const bits = [`<span class="pill ${esc(e.type)}">${esc(e.type)}</span>`];
-  if (p.topic && p.topic !== "general") bits.push(`<span class="topic">${esc(p.topic)}</span>`);
   let days = null;
   if (when) {
     const today = new Date(); const t0 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
@@ -209,8 +207,6 @@ function eventHtml(e, showArtist) {
   const place = [p.venue, p.city, p.country].filter(Boolean).join(", ");
   if (place) bits.push(esc(place));
   if (p.tour) bits.push(esc(p.tour));
-  if (p.outlet) bits.push(esc(p.outlet));
-  if (p.subreddit) bits.push(`r/${esc(p.subreddit)}`);
   if (p.kinds && p.kinds.length) bits.push(esc(p.kinds.join(" · ")));
   if (p.songs) bits.push(`${p.songs} songs`);
   const title = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title);
@@ -277,7 +273,6 @@ function renderArtist(id) {
   const links = [
     `<a href="https://musicbrainz.org/artist/${a.id}" target="_blank" rel="noopener">MusicBrainz</a>`,
     a.youtube_channel_id ? `<a href="https://www.youtube.com/channel/${esc(a.youtube_channel_id)}" target="_blank" rel="noopener">YouTube</a>` : "",
-    a.subreddit ? `<a href="https://www.reddit.com/r/${esc(a.subreddit)}" target="_blank" rel="noopener">r/${esc(a.subreddit)}</a>` : "",
   ].filter(Boolean).join("");
 
   $("#view").innerHTML = `

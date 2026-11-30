@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS `{ds}.artists` (
   mbid STRING,
   kind STRING,                 -- group | person | other
   youtube_channel_id STRING,
-  subreddit STRING,
   updated_at TIMESTAMP
 )
 ;;

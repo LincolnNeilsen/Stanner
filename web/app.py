@@ -18,6 +18,8 @@ from stanner import bq  # noqa: E402
 
 STATIC = Path(__file__).parent / "static"
 OFFICIAL = "'musicbrainz', 'youtube', 'setlistfm', 'ticketmaster'"  # first-party / concert sources
+# Retired sources: old rows stay in BigQuery but are hidden (the Postgres copy skips them).
+RETIRED = "('reddit', 'news')"
 app = Flask(__name__, static_folder=None)
 _cache: dict = {}
 
@@ -47,7 +49,7 @@ def run(sql: str, **params):
 def build_graph():
     arts = {
         a["id"]: {**a, "children": [], "parents": [], "counts": {}, "total": 0, "last": None}
-        for a in run("SELECT id, name, mb_name, kind, youtube_channel_id, subreddit FROM `{ds}.artists`")
+        for a in run("SELECT id, name, mb_name, kind, youtube_channel_id FROM `{ds}.artists`")
     }
     seen = set()
     for l in run("SELECT parent_id, child_id, relation, ended FROM `{ds}.artist_links`"):
@@ -57,11 +59,11 @@ def build_graph():
         seen.add((p, c))
         arts[p]["children"].append({"id": c, "relation": l["relation"], "ended": l["ended"]})
         arts[c]["parents"].append({"id": p, "relation": l["relation"], "ended": l["ended"]})
-    for r in run("""
+    for r in run(f"""
         SELECT artist_id, type, COUNT(*) AS n,
                MAX(IF(COALESCE(published_at, event_time) <= CURRENT_TIMESTAMP(),
                       COALESCE(published_at, event_time), NULL)) AS last
-        FROM `{ds}.events` GROUP BY 1, 2"""):
+        FROM `{{ds}}.events` WHERE source NOT IN {RETIRED} GROUP BY 1, 2"""):
         a = arts.get(r["artist_id"])
         if not a:
             continue
@@ -108,6 +110,7 @@ def events():
           AND (@type = '' OR e.type = @type)
           AND (@source = '' OR e.source = @source)
           AND (@q = '' OR CONTAINS_SUBSTR(e.title, @q))
+          AND e.source NOT IN {RETIRED}
           AND {when}
         ORDER BY {order}
         LIMIT @limit OFFSET @offset"""
@@ -123,20 +126,21 @@ def events():
 def status():
     def load():
         return {
-            "sources": run("""
+            "sources": run(f"""
                 SELECT s.source, s.last_ok, s.last_run.status AS last_status,
                        s.last_run.finished_at AS last_finished, s.last_run.rows_new AS last_new,
                        s.last_run.error AS last_error, s.errors_24h, c.n AS total, c.last_ingested
-                FROM `{ds}.ingest_status` s
+                FROM `{{ds}}.ingest_status` s
                 LEFT JOIN (SELECT source, COUNT(*) n, MAX(ingested_at) last_ingested
-                           FROM `{ds}.events` GROUP BY source) c USING (source)
+                           FROM `{{ds}}.events` GROUP BY source) c USING (source)
+                WHERE s.source NOT IN {RETIRED}
                 ORDER BY source"""),
-            "runs": run("""
+            "runs": run(f"""
                 SELECT source, mode, started_at, finished_at, status, rows_fetched, rows_new, error
-                FROM `{ds}.ingest_runs` ORDER BY started_at DESC LIMIT 25"""),
-            "growth": run("""
-                SELECT day, source, rows_ingested FROM `{ds}.daily_growth`
-                WHERE day >= DATE_SUB(CURRENT_DATE(), INTERVAL 14 DAY) ORDER BY day"""),
+                FROM `{{ds}}.ingest_runs` WHERE source NOT IN {RETIRED} ORDER BY started_at DESC LIMIT 25"""),
+            "growth": run(f"""
+                SELECT day, source, rows_ingested FROM `{{ds}}.daily_growth`
+                WHERE day >= DATE_SUB(CURRENT_DATE(), INTERVAL 14 DAY) AND source NOT IN {RETIRED} ORDER BY day"""),
         }
     return jsonify(cached("status", 60, load))
 

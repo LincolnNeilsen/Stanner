@@ -14,7 +14,7 @@ def followed(offline: bool = False) -> list[dict]:
             raise RuntimeError("No local artist cache. Run: python -m stanner run musicbrainz --dry-run")
         return json.loads(CACHE.read_text(encoding="utf-8"))
     rows = bq.query(f"""
-        SELECT a.id, a.name, a.mb_name, a.kind, a.youtube_channel_id, a.subreddit, f.depth,
+        SELECT a.id, a.name, a.mb_name, a.kind, a.youtube_channel_id, f.depth,
                p.name AS parent_name, IFNULL(pl.parent_ids, []) AS parent_ids
         FROM `{bq.tbl('followed_artists')}` f
         JOIN `{bq.tbl('artists')}` a ON a.id = f.id
@@ -23,23 +23,6 @@ def followed(offline: bool = False) -> list[dict]:
                    FROM `{bq.tbl('artist_links')}` GROUP BY child_id) pl ON pl.child_id = a.id
     """)
     return [dict(r.items()) for r in rows]
-
-
-def relations(artists: list[dict]) -> dict:
-    """id -> {"names": own names, "related": parent + member names, "children": [artist dicts]}."""
-    by_id = {a["id"]: a for a in artists}
-    out = {a["id"]: {"names": _names(a), "related": [], "children": []} for a in artists}
-    for a in artists:
-        for pid in a.get("parent_ids") or []:
-            if pid in by_id:
-                out[pid]["children"].append(a)
-                out[pid]["related"] += _names(a)
-                out[a["id"]]["related"] += _names(by_id[pid])
-    return out
-
-
-def _names(a: dict) -> list[str]:
-    return list(dict.fromkeys(n for n in (a.get("name"), a.get("mb_name")) if n))
 
 
 def write_cache(artists: dict, links: list, follows: list[str]):
@@ -58,7 +41,7 @@ def write_cache(artists: dict, links: list, follows: list[str]):
         a = artists[aid]
         out.append({
             "id": aid, "name": a["name"], "mb_name": a.get("mb_name"), "kind": a["kind"],
-            "youtube_channel_id": a.get("youtube_channel_id"), "subreddit": a.get("subreddit"),
+            "youtube_channel_id": a.get("youtube_channel_id"),
             "depth": depth, "parent_name": artists[parent]["name"] if parent else None,
             "parent_ids": sorted(set(parents.get(aid, []))),
         })

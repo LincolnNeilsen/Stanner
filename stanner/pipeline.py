@@ -7,9 +7,9 @@ from datetime import timedelta
 
 from . import artists as artists_mod
 from . import bq, config
-from .sources import musicbrainz, news, reddit, setlistfm, ticketmaster, youtube
+from .sources import musicbrainz, setlistfm, ticketmaster, youtube
 
-SOURCES = {m.NAME: m for m in (youtube, news, reddit, ticketmaster, musicbrainz, setlistfm)}
+SOURCES = {m.NAME: m for m in (youtube, ticketmaster, musicbrainz, setlistfm)}
 
 
 def refresh_artist_tree(dry_run: bool) -> list[dict]:

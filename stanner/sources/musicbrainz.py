@@ -74,7 +74,6 @@ def crawl(follows: list[str], overrides: dict) -> tuple[dict, list, dict]:
             "name": ov.get("name") or _english_name(a),
             "kind": kind if kind in ("group", "person") else "other",
             "youtube_channel_id": ov.get("youtube_channel_id") or _youtube_channel(a),
-            "subreddit": ov.get("subreddit"),
         }
         print(f"  [{depth}] {artists[mbid]['name']} ({kind})")
         if depth >= config.MAX_DEPTH:
