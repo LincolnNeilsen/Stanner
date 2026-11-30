@@ -1,10 +1,3 @@
-"""Each source module exposes:
-
-    NAME: str
-    fetch(artists, since) -> list[event dict]      # live path
-    (optional) seed_fetch(artists) / seed_events()  # one-time bulk path, see stanner/seed.py
-"""
-
 from datetime import datetime
 
 
@@ -27,7 +20,6 @@ def event(source, source_id, artist_id, type_, title, url, *, published_at=None,
 
 
 def parse_date(s: str | None) -> datetime | None:
-    """MusicBrainz-style partial dates: YYYY, YYYY-MM, YYYY-MM-DD."""
     from datetime import timezone
 
     if not s:

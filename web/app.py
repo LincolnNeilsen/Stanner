@@ -1,9 +1,3 @@
-"""Local viewer for the Stanner pipeline.
-
-Run:  docker compose up --build   then open http://127.0.0.1:5000
-Reads Postgres (DATABASE_URL).
-"""
-
 import os
 import sys
 import time
@@ -11,13 +5,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from flask import Flask, jsonify, request, send_from_directory  # noqa: E402
+from flask import (Flask, abort, jsonify, redirect, render_template, request, send_from_directory,
+                   url_for)
 
-from stanner import db  # noqa: E402
+import auth
+from auth import login_required
+from stanner import db
 
 STATIC = Path(__file__).parent / "static"
-OFFICIAL = "'musicbrainz', 'youtube', 'setlistfm', 'ticketmaster'"  # first-party / concert sources
+OFFICIAL = "'musicbrainz', 'youtube', 'setlistfm', 'ticketmaster'"
 app = Flask(__name__, static_folder=None)
+auth.init_app(app)
 _cache: dict = {}
 
 
@@ -64,23 +62,48 @@ def build_graph():
     return {"seeds": seeds, "artists": arts}
 
 
+@app.after_request
+def security_headers(response):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "same-origin"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/")
-def index():
+def landing():
+    if auth.current_user():
+        return redirect(url_for("dashboard"))
+    return render_template("landing.html")
+
+
+@app.get("/app")
+@login_required
+def dashboard():
     return send_from_directory(STATIC, "index.html")
 
 
+@app.get("/api/me")
+@login_required
+def me():
+    return jsonify(email=auth.current_user()["email"], csrf=auth.csrf_token())
+
+
 @app.get("/api/graph")
+@login_required
 def graph():
     return jsonify(cached("graph", 600, build_graph))
 
 
 @app.post("/api/events")
+@login_required
 def events():
-    q = request.get_json(force=True) or {}
+    if not request.is_json:
+        abort(415)
+    q = request.get_json() or {}
     upcoming = bool(q.get("upcoming"))
     if upcoming:
-        # Official sources only: scheduled releases/concerts still ahead, then official
-        # announcements/teasers from the last 30 days. Future items first, soonest at the top.
         when = f"""e.source IN ({OFFICIAL}) AND (
                      COALESCE(e.event_time, e.published_at) >= now()
                      OR (e.type = 'announcement' AND e.published_at >= now() - interval '30 days'))"""
@@ -111,6 +134,7 @@ def events():
 
 
 @app.get("/api/status")
+@login_required
 def status():
     def load():
         return {
@@ -132,4 +156,5 @@ def status():
 
 
 if __name__ == "__main__":
+    db.setup()
     app.run(host=os.getenv("HOST", "127.0.0.1"), port=5000, debug=False)

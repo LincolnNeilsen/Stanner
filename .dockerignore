@@ -1,4 +1,3 @@
-# Allowlist, so .env, keys and data/ can never end up in the image.
 *
 !requirements.txt
 !stanner

@@ -1,6 +1,3 @@
--- Stanner schema (Postgres). Apply with: python -m stanner setup   (safe to re-run)
-
--- ===== Tables =====
 CREATE TABLE IF NOT EXISTS seed_follows (
   mbid text NOT NULL,
   note text,
@@ -8,11 +5,11 @@ CREATE TABLE IF NOT EXISTS seed_follows (
 );
 
 CREATE TABLE IF NOT EXISTS artists (
-  id text PRIMARY KEY,          -- = MusicBrainz MBID
-  name text,                    -- English display name when MusicBrainz has one
-  mb_name text,                 -- name as stored in MusicBrainz
+  id text PRIMARY KEY,
+  name text,
+  mb_name text,
   mbid text,
-  kind text,                    -- group | person | other
+  kind text,
   youtube_channel_id text,
   updated_at timestamptz
 );
@@ -20,7 +17,7 @@ CREATE TABLE IF NOT EXISTS artists (
 CREATE TABLE IF NOT EXISTS artist_links (
   parent_id text NOT NULL,
   child_id text NOT NULL,
-  relation text,                -- member | subgroup | alias
+  relation text,
   ended boolean
 );
 CREATE INDEX IF NOT EXISTS artist_links_parent ON artist_links (parent_id);
@@ -29,12 +26,12 @@ CREATE TABLE IF NOT EXISTS events (
   source text NOT NULL,
   source_id text NOT NULL,
   artist_id text,
-  type text,                    -- release | announcement | video | concert
+  type text,
   title text,
   url text,
-  event_time timestamptz,       -- when the thing happens (concert date, release date)
-  published_at timestamptz,     -- when the source published it
-  ingested_at timestamptz,      -- when this pipeline first stored it
+  event_time timestamptz,
+  published_at timestamptz,
+  ingested_at timestamptz,
   payload jsonb,
   PRIMARY KEY (source, source_id)
 );
@@ -44,18 +41,23 @@ CREATE INDEX IF NOT EXISTS events_when ON events ((COALESCE(published_at, event_
 CREATE TABLE IF NOT EXISTS ingest_runs (
   run_id text,
   source text,
-  mode text,                    -- live | seed
+  mode text,
   started_at timestamptz,
   finished_at timestamptz,
-  status text,                  -- ok | error
+  status text,
   rows_fetched bigint,
   rows_new bigint,
-  watermark timestamptz,        -- items published before this are known to be ingested
+  watermark timestamptz,
   error text
 );
 
--- ===== Views =====
--- Full followed tree: seed follows -> members / sub-units -> their members ... any depth.
+CREATE TABLE IF NOT EXISTS users (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email text NOT NULL UNIQUE,
+  password_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE OR REPLACE VIEW followed_artists AS
 WITH RECURSIVE tree AS (
   SELECT mbid AS id, NULL::text AS parent_id, mbid AS root_id, 0 AS depth
@@ -99,7 +101,6 @@ FROM events_enriched
 WHERE type = 'release'
 GROUP BY 1, 2;
 
--- This year's monthly activity vs. the trailing 10-year average for the same calendar month.
 CREATE OR REPLACE VIEW monthly_vs_10yr AS
 WITH m AS (
   SELECT EXTRACT(YEAR FROM published_at AT TIME ZONE 'UTC')::int AS yr,
@@ -114,8 +115,6 @@ LEFT JOIN m h ON h.mo = cur.mo AND h.type = cur.type AND h.yr BETWEEN cur.yr - 1
 WHERE cur.yr = EXTRACT(YEAR FROM CURRENT_DATE)
 GROUP BY cur.mo, cur.type, cur.n;
 
--- Pipeline health: last run per source.
--- rows_stored = rows currently in events (total_rows_new also counts rows later purged/reloaded).
 CREATE OR REPLACE VIEW ingest_status AS
 WITH agg AS (
   SELECT source,

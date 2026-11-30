@@ -1,0 +1,139 @@
+import os
+import re
+import secrets
+import time
+from datetime import timedelta
+from functools import wraps
+
+import psycopg
+from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from stanner import config, db
+
+bp = Blueprint("auth", __name__)
+
+MIN_PASSWORD, MAX_PASSWORD = 8, 128
+MAX_FAILURES, WINDOW = 5, 15 * 60
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+_DUMMY_HASH = generate_password_hash("not-a-real-password")
+_failures: dict[tuple, list[float]] = {}
+
+
+def _secret_key() -> str:
+    if key := os.getenv("SECRET_KEY"):
+        return key
+    path = config.DATA_DIR / "secret_key"
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(secrets.token_hex(32))
+    return path.read_text().strip()
+
+
+def init_app(app):
+    app.config.update(
+        SECRET_KEY=_secret_key(),
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "false").lower() == "true",
+        PERMANENT_SESSION_LIFETIME=timedelta(days=14),
+        MAX_CONTENT_LENGTH=64 * 1024,
+    )
+    app.register_blueprint(bp)
+    app.jinja_env.globals["csrf_token"] = csrf_token
+
+
+def current_user() -> dict | None:
+    if "user" not in g:
+        uid = session.get("uid")
+        rows = db.query("SELECT id, email FROM users WHERE id = %(id)s", {"id": uid}) if uid else []
+        g.user = rows[0] if rows else None
+    return g.user
+
+
+def login_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not current_user():
+            if request.path.startswith("/api/"):
+                return jsonify(error="login required"), 401
+            return redirect(url_for("auth.login"))
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+def csrf_token() -> str:
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_urlsafe(32)
+    return session["csrf"]
+
+
+def _check_csrf():
+    sent, real = request.form.get("csrf", ""), session.get("csrf", "")
+    if not real or not secrets.compare_digest(sent.encode(), real.encode()):
+        abort(400, "This form expired. Go back, reload the page and try again.")
+
+
+def _sign_in(user_id: int):
+    session.clear()
+    session["uid"] = user_id
+    session.permanent = True
+    csrf_token()
+
+
+def _form_page(template: str, error: str | None = None, status: int = 200):
+    return render_template(template, error=error, email=request.form.get("email", "")), status
+
+
+@bp.route("/register", methods=["GET", "POST"])
+def register():
+    if current_user():
+        return redirect(url_for("dashboard"))
+    if request.method == "GET":
+        return _form_page("register.html")
+    _check_csrf()
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+    if len(email) > 254 or not _EMAIL.fullmatch(email):
+        return _form_page("register.html", "Enter a valid email address.", 400)
+    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+        return _form_page("register.html", f"Use a password of {MIN_PASSWORD} to {MAX_PASSWORD} characters.", 400)
+    if password != request.form.get("confirm", ""):
+        return _form_page("register.html", "The passwords don't match.", 400)
+    try:
+        rows = db.query("INSERT INTO users (email, password_hash) VALUES (%(e)s, %(h)s) RETURNING id",
+                        {"e": email, "h": generate_password_hash(password)})
+    except psycopg.errors.UniqueViolation:
+        return _form_page("register.html", "An account with that email already exists.", 409)
+    _sign_in(rows[0]["id"])
+    return redirect(url_for("dashboard"))
+
+
+@bp.route("/login", methods=["GET", "POST"])
+def login():
+    if current_user():
+        return redirect(url_for("dashboard"))
+    if request.method == "GET":
+        return _form_page("login.html")
+    _check_csrf()
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")[:MAX_PASSWORD + 1]
+    key, now = (request.remote_addr, email), time.monotonic()
+    recent = [t for t in _failures.get(key, []) if now - t < WINDOW]
+    if len(recent) >= MAX_FAILURES:
+        return _form_page("login.html", "Too many attempts. Try again in 15 minutes.", 429)
+    rows = db.query("SELECT id, password_hash FROM users WHERE email = %(e)s", {"e": email})
+    ok = check_password_hash(rows[0]["password_hash"] if rows else _DUMMY_HASH, password)
+    if not (rows and ok):
+        _failures[key] = recent + [now]
+        return _form_page("login.html", "Wrong email or password.", 401)
+    _failures.pop(key, None)
+    _sign_in(rows[0]["id"])
+    return redirect(url_for("dashboard"))
+
+
+@bp.post("/logout")
+def logout():
+    _check_csrf()
+    session.clear()
+    return redirect(url_for("landing"))

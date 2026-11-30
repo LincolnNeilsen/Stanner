@@ -1,5 +1,3 @@
-"""setlist.fm: past concerts, keyed directly by MusicBrainz ID."""
-
 from datetime import datetime, timezone
 
 from .. import config
@@ -8,8 +6,8 @@ from . import event
 
 NAME = "setlistfm"
 API = "https://api.setlist.fm/rest/1.0"
-_limit = RateLimiter(0.6)  # ~2 req/s allowed
-SEED_MAX_PAGES = 25  # 20 setlists per page
+_limit = RateLimiter(0.6)
+SEED_MAX_PAGES = 25
 
 
 def _headers():
@@ -40,7 +38,6 @@ def to_event(s: dict, artist_id: str) -> dict:
 
 
 def fetch(artists: list[dict], since) -> list[dict]:
-    """Newest first; page until we pass the watermark."""
     rows = []
     for a in artists:
         p = 1
@@ -54,7 +51,6 @@ def fetch(artists: list[dict], since) -> list[dict]:
                     older = True
                     break
                 rows.append(to_event(s, a["id"]))
-            # No watermark yet (seed not run): only take the newest page.
             if older or not since or p * d["itemsPerPage"] >= d["total"]:
                 break
             p += 1

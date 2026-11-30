@@ -1,8 +1,6 @@
-# Temporary, only for scripts/copy_from_bigquery.py: lends the container your Google login.
-# See README, "Copy the history from BigQuery".
 services:
   app:
-    user: root # the mounted credentials file is readable only by root inside the container
+    user: root
     environment:
       GOOGLE_APPLICATION_CREDENTIALS: /run/adc.json
     volumes:
@@ -11,4 +9,4 @@ services:
         target: /run/adc.json
         read_only: true
         bind:
-          create_host_path: false # fail clearly if you haven't logged in
+          create_host_path: false

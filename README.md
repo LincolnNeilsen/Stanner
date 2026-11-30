@@ -14,13 +14,13 @@ The scheduled GitHub Actions on `main` still write to BigQuery and stay that way
 | `stanner/pipeline.py` | Live run: fetch since watermark → insert new events → `ingest_runs` |
 | `stanner/seed.py` | One-time seed: bulk fetch → `data/raw/` → bulk `COPY` |
 | `scripts/copy_from_bigquery.py` | One-off copy of the history out of BigQuery |
-| `web/` | Viewer |
+| `web/` | Landing page, accounts, dashboard |
 
 ## Run
 Needs Docker Desktop and a `.env` file (copy `.env.example` and fill in the API keys you have).
 ```powershell
 docker compose up -d --build                                  # Postgres + viewer on http://127.0.0.1:5000
-docker compose run --rm app python -m stanner setup           # tables and views
+docker compose run --rm app python -m stanner setup           # tables and views (the web app also does this on start)
 docker compose run --rm app python -m stanner run musicbrainz # ingest by hand (sources: musicbrainz setlistfm youtube ticketmaster)
 docker compose run --rm app python -m unittest discover tests
 docker compose down                                           # add -v to also erase the database
@@ -34,7 +34,9 @@ docker run -it --rm -v "$env:APPDATA\gcloud:/root/.config/gcloud" google/cloud-s
 docker compose -f compose.yaml -f compose.bigquery.yaml run --rm app sh -c "pip install -q google-cloud-bigquery && python scripts/copy_from_bigquery.py"
 ```
 
-## Viewer
+## Web app
+`/` is the landing page. Register or log in to reach the dashboard at `/app`; log out from the bottom of the sidebar. Passwords are stored hashed in Postgres. Every account sees the same follows until per-user follows are built.
+
 Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts, upcoming events, and pipeline status.
 
 ## Roadmap

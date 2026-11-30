@@ -1,5 +1,3 @@
-"""Live (scheduled) run: fetch since watermark -> insert new events -> log run."""
-
 import json
 import traceback
 import uuid
@@ -13,18 +11,13 @@ SOURCES = {m.NAME: m for m in (youtube, ticketmaster, musicbrainz, setlistfm)}
 
 
 def refresh_artist_tree(dry_run: bool) -> list[dict]:
-    """Daily: re-walk the MusicBrainz tree and snapshot artists / links / follows.
-
-    If the walk fails partway (MusicBrainz throttling), keep the tree already in the database:
-    writing a partial walk would silently drop artists from the followed tree.
-    """
     f = config.load_follows()
     if not f["follow"]:
         raise RuntimeError("config/follows.toml has no followed artists")
     print("Walking MusicBrainz tree...")
     try:
         arts, links, _ = musicbrainz.crawl(f["follow"], f["overrides"])
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         if dry_run:
             raise
         musicbrainz.warnings.append(f"tree walk failed ({type(e).__name__}); kept existing artist tree")
@@ -42,7 +35,6 @@ def refresh_artist_tree(dry_run: bool) -> list[dict]:
 
 
 def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:
-    """full=True ignores the watermark (re-fetch everything the source still exposes)."""
     mod = SOURCES[name]
     started = db.now()
     run = {"run_id": uuid.uuid4().hex, "source": name, "mode": "live", "started_at": started,
@@ -66,17 +58,15 @@ def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:
             return True
         if rows:
             run["rows_new"] = db.insert_events(rows)
-        # Watermark = start of this run: everything published before it has now been seen.
         run.update(status="ok", watermark=started)
         notes = getattr(mod, "warnings", None)
-        if notes:  # partial success: recorded for the dashboard, not a failure
+        if notes:
             run["error"] = "; ".join(notes)[:2000]
             notes.clear()
         print(f"[{name}] fetched={len(rows)} new={run['rows_new']}")
         return True
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         traceback.print_exc()
-        # Watermark stays at the last good run, so the next run backfills this gap.
         run.update(status="error", error=f"{type(e).__name__}: {e}"[:2000])
         return False
     finally:
@@ -84,5 +74,5 @@ def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:
             run["finished_at"] = db.now()
             try:
                 db.record_run(**run)
-            except Exception:  # noqa: BLE001
+            except Exception:
                 traceback.print_exc()

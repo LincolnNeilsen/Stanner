@@ -1,5 +1,3 @@
-"""Run: python -m unittest discover tests"""
-
 import sys
 import traceback
 import unittest
@@ -10,7 +8,7 @@ import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from stanner import http  # noqa: E402
+from stanner import http
 
 URL = "https://example.test/events.json?apikey=SECRET123&size=1"
 

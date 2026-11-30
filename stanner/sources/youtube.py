@@ -1,5 +1,3 @@
-"""YouTube Data API: playlistItems on each channel's uploads playlist (live and seed)."""
-
 from datetime import datetime
 
 from .. import config
@@ -13,12 +11,10 @@ _limit = RateLimiter(0.5)
 
 
 def _auth() -> dict:
-    """Key goes in a header so it never appears in URLs, error messages or logs."""
     return {"X-Goog-Api-Key": config.YOUTUBE_API_KEY}
 
 
 def resolve_handle(handle: str) -> str | None:
-    """'@name', 'user/name' or 'c/name' -> UC... channel id (needs YOUTUBE_API_KEY)."""
     if not config.YOUTUBE_API_KEY:
         return None
     if handle.startswith("@"):
@@ -44,7 +40,6 @@ def _published(item: dict) -> datetime:
 
 
 def _uploads(channel_id: str):
-    """Yield pages of a channel's uploads, newest first. 1 quota unit per page of 50 (10k/day)."""
     if not config.YOUTUBE_API_KEY:
         raise RuntimeError("YOUTUBE_API_KEY is not set")
     params = {"part": "snippet", "playlistId": "UU" + channel_id[2:], "maxResults": 50}
@@ -61,7 +56,6 @@ def _uploads(channel_id: str):
 
 
 def fetch(artists: list[dict], since) -> list[dict]:
-    """Page back until the watermark. No watermark: newest page only (history comes from the seed)."""
     rows = []
     for a in artists:
         ch = a.get("youtube_channel_id")
@@ -75,7 +69,6 @@ def fetch(artists: list[dict], since) -> list[dict]:
     return rows
 
 
-# ---------- seed (back catalog) ----------
 def seed_fetch(channel_id: str) -> list[dict]:
     return [i for page in _uploads(channel_id) for i in page]
 

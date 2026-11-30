@@ -29,6 +29,8 @@ a:hover { text-decoration: underline; }
 aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .brand { padding: 16px 16px 8px; font-weight: 700; font-size: 18px; display: flex; justify-content: space-between; align-items: center; }
 .brand a { color: var(--text); }
+.account { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .search { padding: 0 12px 10px; }
 .home-btn { display: block; margin: 0 12px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-weight: 600; }
 .home-btn:hover { border-color: var(--accent); text-decoration: none; }
@@ -106,23 +108,23 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     <a class="home-btn" id="home" href="#/">⌂ All artists dashboard</a>
     <div class="search"><input type="search" id="find" placeholder="Find an artist…" autocomplete="off"></div>
     <div class="tree" id="tree"><div class="loading">Loading artists…</div></div>
+    <form class="account" method="post" action="/logout">
+      <span id="who"></span><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
+    </form>
   </aside>
   <main><div class="wrap" id="view"><div class="loading">Loading…</div></div></main>
 </div>
 <script>
-// release/announcement/video: official sources only · concert: setlist.fm/Ticketmaster
 const TYPES = ["release", "announcement", "video", "concert"];
 const LABEL = { release: "Releases", video: "Videos", announcement: "Announcements", concert: "Concerts" };
 const SOURCES = { youtube: "YouTube", setlistfm: "setlist.fm", musicbrainz: "MusicBrainz", ticketmaster: "Ticketmaster" };
-let G = null;                       // graph from /api/graph
+let G = null;
 const expanded = new Set();
 let current = null;
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = n => (n ?? 0).toLocaleString();
-// Date-only values (concert/release dates) are stored as 00:00 UTC; show them in UTC so they
-// don't slip to the previous day in US time zones.
 const dateOnly = iso => /T00:00:00(\.0+)?(\+00:00|Z)$/.test(iso || "");
 const day = iso => iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", ...(dateOnly(iso) ? { timeZone: "UTC" } : {}) }) : "";
 const ago = iso => {
@@ -133,6 +135,7 @@ const ago = iso => {
 
 async function api(path, body) {
   const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (r.status === 401) location.assign("/login");
   if (!r.ok) throw new Error(`${path}: HTTP ${r.status}`);
   return r.json();
 }
@@ -147,7 +150,6 @@ function descendants(id) {
 const sumCounts = ids => ids.reduce((acc, id) => { for (const [t, n] of Object.entries(A(id).counts)) acc[t] = (acc[t] || 0) + n; return acc; }, {});
 const totalOf = ids => ids.reduce((s, id) => s + A(id).total, 0);
 
-/* ---------- sidebar ---------- */
 function nodeHtml(id, rel) {
   const a = A(id), kids = [...new Set(a.children.map(c => c.id))];
   const open = expanded.has(id);
@@ -183,11 +185,8 @@ $("#tree").addEventListener("click", e => {
   if (n) { location.hash = `#/a/${n.dataset.id}`; $("#side").classList.remove("open"); }
 });
 $("#find").addEventListener("input", renderTree);
-// The pipeline updates the database hourly; the server re-reads it every 10 min. Pick that up quietly:
-// refresh sidebar counts only, so the page being read doesn't jump.
-setInterval(async () => { try { G = await api("/api/graph"); renderTree(); } catch (_) { /* keep old data */ } }, 10 * 60 * 1000);
+setInterval(async () => { try { G = await api("/api/graph"); renderTree(); } catch (_) {} }, 10 * 60 * 1000);
 
-/* ---------- events list ---------- */
 function eventHtml(e, showArtist) {
   const p = e.payload || {};
   const when = e.type === "concert" || !e.published_at ? e.event_time : e.published_at;
@@ -240,7 +239,6 @@ function eventList(container, base, showArtist) {
   more();
 }
 
-/* filter bar shared by home and artist pages */
 function filterBar(host, counts, onChange, extraHtml = "") {
   const tabs = [["", "All"], ["upcoming", "Upcoming (official)"], ...TYPES.filter(t => counts[t]).map(t => [t, `${LABEL[t]} ${fmt(counts[t])}`])];
   host.innerHTML = `<div class="toolbar"><div class="chips">${tabs.map(([k, l], i) => `<span class="chip${i === 0 ? " on" : ""}" data-k="${k}">${l}</span>`).join("")}</div>
@@ -258,7 +256,6 @@ function filterBar(host, counts, onChange, extraHtml = "") {
 const toQuery = (state, ids) => state.tab === "upcoming"
   ? { ids, upcoming: true, q: state.q } : { ids, type: state.tab, q: state.q };
 
-/* ---------- pages ---------- */
 function renderArtist(id) {
   const a = A(id);
   if (!a) { $("#view").innerHTML = `<div class="empty">Unknown artist.</div>`; return; }
@@ -315,7 +312,7 @@ async function renderHome() {
   const statusEl = $("#status");
   try {
     const s = await api("/api/status");
-    if (!statusEl.isConnected) return;   // user navigated away while this loaded
+    if (!statusEl.isConnected) return;
     statusEl.innerHTML = `<table><tr><th>Source</th><th>Last run</th><th>Status</th><th class="num">New last run</th><th class="num">Errors 24h</th><th class="num">Total rows</th></tr>
       ${s.sources.map(r => `<tr><td>${esc(SOURCES[r.source] || r.source)}</td><td>${ago(r.last_finished)}</td>
         <td class="${r.last_status === "ok" ? "ok" : "err"}" title="${esc(r.last_error || "")}">${esc(r.last_status)}</td>
@@ -326,7 +323,7 @@ async function renderHome() {
 function route() {
   const m = location.hash.match(/^#\/a\/([0-9a-f-]{36})/);
   current = m ? m[1] : null;
-  if (current && A(current)) {   // expand this artist and the path to it in the tree
+  if (current && A(current)) {
     if (A(current).children.length) expanded.add(current);
     let p = A(current).parents[0];
     while (p && !expanded.has(p.id)) { expanded.add(p.id); p = A(p.id).parents[0]; }
@@ -337,6 +334,7 @@ function route() {
   $("main").scrollTop = 0; window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
+api("/api/me").then(me => { $("#who").textContent = me.email; $("#who").title = me.email; $("#csrf").value = me.csrf; });
 
 (async () => {
   try { G = await api("/api/graph"); route(); }

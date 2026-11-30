@@ -1,4 +1,4 @@
 psycopg[binary]>=3.2
 requests>=2.32
 python-dotenv>=1.0
-flask>=3.0  # viewer (web/app.py)
+flask>=3.0

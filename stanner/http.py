@@ -12,8 +12,6 @@ _KEY_PARAM = re.compile(r"([?&](?:apikey|api_key|key)=)[^&\s'\"]+", re.IGNORECAS
 
 
 def session(retries: int = 4, backoff: float = 2) -> requests.Session:
-    """Shared sessions keyed by retry policy. Sources that throttle by IP (MusicBrainz on shared
-    GitHub runners) ask for more patient retries."""
     key = (retries, backoff)
     if key not in _sessions:
         s = requests.Session()
@@ -32,7 +30,6 @@ def session(retries: int = 4, backoff: float = 2) -> requests.Session:
 
 
 class RateLimiter:
-    """Minimum spacing between calls, per source."""
 
     def __init__(self, min_interval: float):
         self.min_interval = min_interval
@@ -55,12 +52,9 @@ def get(url, *, params=None, headers=None, limiter: RateLimiter | None = None, o
             return None
         r.raise_for_status()
     except requests.RequestException as e:
-        # Errors quote the full URL, and they end up in logs and ingest_runs.error.
-        # `from None` also drops the chained urllib3 error, which quotes it too.
         raise type(e)(redact(str(e)), response=e.response) from None
     return r
 
 
 def redact(text: str) -> str:
-    """Mask API keys passed as query parameters (Ticketmaster accepts no other way)."""
     return _KEY_PARAM.sub(r"\1***", text)

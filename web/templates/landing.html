@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Stanner: what is your favorite artist up to?{% endblock %}
+{% block nav %}
+<a class="btn plain" href="{{ url_for('auth.login') }}">Log in</a>
+{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>What is your favorite artist up to?</h1>
+  <p>Stanner gathers releases, official videos and concerts into one feed, including the work of a group's members and sub-units.</p>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('auth.register') }}">Create an account</a>
+    <a class="btn plain" href="{{ url_for('auth.login') }}">Log in</a>
+  </div>
+</section>
+<section class="cards">
+  <div class="card" style="--c: var(--release)"><h2>Releases</h2><p>Albums, singles and announced release dates.</p></div>
+  <div class="card" style="--c: var(--video)"><h2>Videos</h2><p>New uploads and teasers from official channels.</p></div>
+  <div class="card" style="--c: var(--concert)"><h2>Concerts</h2><p>Show history, with venues and cities.</p></div>
+</section>
+{% endblock %}

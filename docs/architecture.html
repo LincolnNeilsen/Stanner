@@ -8,7 +8,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <style>
-/* Layout: one wide diagram that scrolls inside its own frame on phones, then two reference sections. */
 :root {
   --bg: #f6f7f9; --surface: #ffffff; --group: #eef1f5; --fg: #17202b; --muted: #5b6676;
   --line: #c9d0da; --accent: #0b6e8a; --accent-soft: #e2f0f4; --pending: #8a6a0b;
@@ -43,7 +42,6 @@ figcaption { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 10px; co
 .key i.dash { border-style: dashed; }
 .key i.arrow { border: 0; height: 2px; background: var(--accent); border-radius: 0; }
 
-/* SVG parts */
 .stage { font: 600 13px var(--sans); fill: var(--accent); letter-spacing: .02em; }
 .rule { stroke: var(--accent); stroke-width: 2; }
 .grp { fill: var(--group); stroke: var(--line); stroke-width: 1; }
@@ -75,7 +73,6 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
 .req p { color: var(--muted); font-size: 14px; }
 .asof { margin-top: 28px; color: var(--muted); font-size: 13px; }
 
-/* PDF / print: landscape Letter, light palette, diagram on page 1, details on page 2. */
 @page { size: 11in 8.5in; margin: 0.35in; }
 @media print {
   :root, :root[data-theme="dark"] {
@@ -124,7 +121,6 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
           </marker>
         </defs>
 
-        <!-- stage headers -->
         <text class="stage" x="20" y="38">1 · SOURCES</text>
         <line class="rule" x1="20" y1="50" x2="220" y2="50"/>
         <text class="stage" x="270" y="38">2 · INGESTION</text>
@@ -136,7 +132,6 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
         <text class="stage" x="1060" y="38">5 · PROVE IT'S ALIVE</text>
         <line class="rule" x1="1060" y1="50" x2="1220" y2="50"/>
 
-        <!-- 1 · sources -->
         <rect class="box" x="20" y="80" width="200" height="56" rx="6"/>
         <text class="t" x="32" y="103">MusicBrainz API</text><text class="s" x="32" y="122">artist tree · releases</text>
         <rect class="box" x="20" y="150" width="200" height="56" rx="6"/>
@@ -146,12 +141,10 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
         <rect class="box dash pend" x="20" y="430" width="200" height="56" rx="6"/>
         <text class="t" x="32" y="453">Ticketmaster API</text><text class="sp" x="32" y="472">upcoming · key pending</text>
 
-        <!-- source bus -->
         <path class="wire" d="M220 108 H245 M220 178 H245 M220 248 H245 M220 458 H245 M245 108 V485"/>
         <path class="wire" d="M245 228 H284" marker-end="url(#ah)"/>
         <path class="wire" d="M245 485 H284" marker-end="url(#ah)"/>
 
-        <!-- 2 · live ingestion -->
         <rect class="grp" x="270" y="80" width="300" height="300" rx="8"/>
         <text class="tg" x="286" y="104">GitHub Actions</text>
         <text class="s" x="286" y="121">public repo · runs unattended</text>
@@ -170,11 +163,9 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
         <text class="s" x="298" y="337">since = watermark − 1 day</text>
         <text class="s" x="298" y="354">load job → staging · log run</text>
 
-        <!-- run health pings → healthchecks.io -->
         <path class="wire auth" d="M560 80 V66 H1140 V148" marker-end="url(#ah)"/>
         <text class="s" x="850" y="62" text-anchor="middle">pings: start · success · fail</text>
 
-        <!-- 2 · one-time seed -->
         <rect class="grp" x="270" y="410" width="300" height="230" rx="8"/>
         <text class="tg" x="286" y="434">One-time seed · laptop</text>
         <text class="s" x="286" y="451">separate bulk path, run once</text>
@@ -187,7 +178,6 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
         <rect class="box" x="286" y="582" width="268" height="46" rx="6"/>
         <text class="t" x="298" y="601">seed load</text><text class="s" x="298" y="618">raw → Parquet → bq load job</text>
 
-        <!-- 2 · secrets -->
         <rect class="box" x="270" y="660" width="300" height="70" rx="6"/>
         <text class="t" x="286" y="682">Secrets</text>
         <text class="s" x="286" y="700">API keys in GitHub Secrets</text>
@@ -195,7 +185,6 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
         <path class="wire auth" d="M570 695 H738" marker-end="url(#ah)"/>
         <text class="s" x="655" y="687" text-anchor="middle">short-lived token</text>
 
-        <!-- 3 · buffer (skipped) -->
         <rect class="box dash" x="600" y="110" width="100" height="150" rx="6"/>
         <text class="t" x="650" y="140" text-anchor="middle">Buffer</text>
         <text class="sp" x="650" y="160" text-anchor="middle">skipped</text>
@@ -204,13 +193,11 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
         <text class="s" x="650" y="224" text-anchor="middle">at ~300 rows</text>
         <text class="s" x="650" y="241" text-anchor="middle">per hour</text>
 
-        <!-- ingestion → BigQuery -->
         <path class="wire" d="M554 320 H715 M554 605 H715 V159"/>
         <path class="wire" d="M715 159 H754" marker-end="url(#ah)"/>
         <text class="s" x="634" y="312" text-anchor="middle">hourly / daily</text>
         <text class="s" x="634" y="597" text-anchor="middle">once</text>
 
-        <!-- 4 · BigQuery -->
         <rect class="grp" x="740" y="80" width="290" height="650" rx="8"/>
         <text class="tg" x="756" y="104">BigQuery sandbox</text>
         <text class="s" x="756" y="121">dataset artist_pipeline · free tier</text>
@@ -244,7 +231,6 @@ code { font: 0.88em var(--mono); background: var(--accent-soft); padding: 1px 5p
         <text class="v" x="768" y="646">ingest_status</text><text class="s" x="1002" y="646" text-anchor="end">last run</text>
         <text class="v" x="768" y="672">daily_growth</text><text class="s" x="1002" y="672" text-anchor="end">rows / day</text>
 
-        <!-- 5 · prove it's alive -->
         <rect class="box" x="1060" y="150" width="160" height="104" rx="6"/>
         <text class="t" x="1072" y="173">healthchecks.io</text>
         <text class="s" x="1072" y="192">dead-man's switch</text>

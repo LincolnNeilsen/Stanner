@@ -96,7 +96,9 @@ Each phase ends with a check. Don't start the next until it passes.
 
 ### 4. Multi-user app (Wed to Thu morning)
 - [ ] `users`, `user_follows`; artist search (MusicBrainz) and follow / unfollow.
-- [ ] Local-only login (pick a user) behind one function, so Cognito can replace it. The app refuses to start with it unless bound to localhost.
+- [x] Landing page, register, log in, log out (email and password in Postgres, `web/auth.py`), replaceable by Cognito.
+- [ ] Privacy policy and account deletion before public sign-up.
+- [ ] Limit pipeline status and error text to an admin account.
 - [ ] Pipeline follows the union of `follows.toml` and `user_follows`. New follows fill in on the next ingest run. Cap follows per user.
 - [ ] Per-user feed and upcoming concerts.
 - [ ] Best concert: rank by distance (home location on the user), date, price; missing price stays neutral.
@@ -122,7 +124,7 @@ Each phase ends with a check. Don't start the next until it passes.
 - [ ] Deploy = pull + restart containers through SSM Run Command (no CI/CD pipeline).
 - [ ] Confirm YouTube and MusicBrainz accept requests from the AWS IP.
 - [ ] Disable both workflows **and** whatever external service dispatches them hourly; revoke its token. Delete GCP resources.
-- [ ] CloudFront + Cognito replace the local login; Flask verifies the session on every user route. EC2 accepts traffic only from CloudFront.
+- [ ] CloudFront + Cognito replace the local login (set `COOKIE_SECURE=true` and a real `SECRET_KEY`); Flask verifies the session on every user route. EC2 accepts traffic only from CloudFront.
 
 **Check:** two unattended hourly runs and one daily run succeed on AWS; a public URL requires login.
 

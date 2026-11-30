@@ -1,14 +1,3 @@
-# Artists you follow. Each [[artist]] with follow = true (the default) is a seed follow; the
-# pipeline then auto-follows the whole MusicBrainz tree under it (members, sub-units, their members...).
-#
-# Find an MBID: search https://musicbrainz.org, open the artist, copy the UUID from the URL.
-# Entries with follow = false only set overrides for an artist reached through the tree.
-#
-# Optional fields:
-#   name               display name override
-#   youtube_channel_id UC... id, if MusicBrainz lacks it or has the wrong one
-
-# ===================== K-pop =====================
 [[artist]]
 mbid = "8da127cc-c432-418f-b356-ef36210d82ac"
 name = "TWICE"
@@ -121,7 +110,6 @@ name = "Epik High"
 mbid = "5676c373-0569-4e64-9ac7-1ece03891334"
 name = "miss A"
 
-# ===================== Country =====================
 [[artist]]
 mbid = "7e5cfc9a-e9e1-46f1-b81a-861b12049488"
 name = "Tim McGraw"

@@ -1,8 +1,3 @@
-"""Needs Postgres (skipped without it). In Docker: docker compose run --rm app python -m unittest discover tests
-
-Runs in a throwaway database, so your real data is untouched.
-"""
-
 import sys
 import unittest
 from datetime import timedelta
@@ -14,12 +9,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "web"))
 
-import app as web  # noqa: E402
-from stanner import artists, config, db  # noqa: E402
-from stanner.sources import event  # noqa: E402
+import app as web
+import auth
+from stanner import artists, config, db
+from stanner.sources import event
 
 REAL_URL = config.DATABASE_URL
 TEST_DB = "stanner_test"
+PASSWORD = "correct-horse-battery"
 
 
 def admin(sql):
@@ -37,7 +34,7 @@ class Database(unittest.TestCase):
         admin(f"CREATE DATABASE {TEST_DB}")
         config.DATABASE_URL = REAL_URL.rsplit("/", 1)[0] + "/" + TEST_DB
         db.setup()
-        db.setup()  # re-runnable
+        db.setup()
 
     @classmethod
     def tearDownClass(cls):
@@ -59,9 +56,9 @@ class Database(unittest.TestCase):
         video = event("youtube", "v1", "m", "video", "Hello 100% World", "u", published_at=now - timedelta(days=1))
         show = event("ticketmaster", "t1", "g", "concert", "Old title", "u", published_at=now,
                      event_time=now + timedelta(days=9), payload={"venue": "Hall"})
-        self.assertEqual(db.insert_events([video, video, show]), 2)  # duplicate within a batch
+        self.assertEqual(db.insert_events([video, video, show]), 2)
         changed = [{**video, "title": "changed"}, {**show, "title": "New title"}]
-        self.assertEqual(db.insert_events(changed), 0)  # idempotent
+        self.assertEqual(db.insert_events(changed), 0)
         titles = {r["source"]: r["title"] for r in db.query("SELECT source, title FROM events")}
         self.assertEqual(titles, {"youtube": "Hello 100% World", "ticketmaster": "New title"})
 
@@ -72,6 +69,8 @@ class Database(unittest.TestCase):
 
         client = web.app.test_client()
         web._cache.clear()
+        self.assertEqual(client.get("/api/graph").status_code, 401)
+        register(client, "viewer@example.com")
         graph = client.get("/api/graph").get_json()
         self.assertEqual((graph["seeds"], graph["artists"]["m"]["total"]), (["g"], 1))
 
@@ -92,6 +91,70 @@ class Database(unittest.TestCase):
             db.query(f"SELECT * FROM {view}")
 
         self.assertEqual(db.purge(["youtube"]), 1)
+
+    def test_accounts(self):
+        client = web.app.test_client()
+        self.assertIn(b"Create an account", client.get("/").data)
+        self.assertEqual(client.get("/app").headers["Location"], "/login")
+        for path, method in (("/api/graph", "get"), ("/api/status", "get"), ("/api/me", "get"), ("/api/events", "post")):
+            self.assertEqual(getattr(client, method)(path).status_code, 401, path)
+
+        client.get("/register")
+        self.assertEqual(client.post("/register", data={"email": "a@example.com"}).status_code, 400)
+        self.assertEqual(register(client, "bad").status_code, 400)
+        self.assertEqual(register(client, "a@example.com", "short").status_code, 400)
+        self.assertEqual(register(client, "a@example.com", confirm="different-password").status_code, 400)
+
+        r = register(client, "  A@Example.com ")
+        self.assertEqual((r.status_code, r.headers["Location"]), (302, "/app"))
+        stored = db.query("SELECT email, password_hash FROM users WHERE email = 'a@example.com'")[0]
+        self.assertNotIn(PASSWORD, stored["password_hash"])
+        method, salt, _ = stored["password_hash"].split("$")
+        self.assertTrue(method.startswith("scrypt:"))
+        self.assertEqual(len(salt), 16)
+        register(web.app.test_client(), "twin@example.com")
+        twin = db.query("SELECT password_hash FROM users WHERE email = 'twin@example.com'")[0]["password_hash"]
+        self.assertNotEqual(twin.split("$")[1], salt)
+        self.assertNotEqual(twin, stored["password_hash"])
+        with client.session_transaction() as s:
+            self.assertIn("csrf", s)
+        with client.get("/app") as page:
+            self.assertEqual(page.status_code, 200)
+        self.assertEqual(client.get("/").headers["Location"], "/app")
+        self.assertEqual(client.post("/api/events", data="{}", content_type="text/plain").status_code, 415)
+        self.assertEqual(register(web.app.test_client(), "a@example.com").status_code, 409)
+
+        self.assertEqual(client.post("/logout").status_code, 400)
+        token = client.get("/api/me").get_json()["csrf"]
+        self.assertEqual(client.post("/logout", data={"csrf": token}).status_code, 302)
+        self.assertEqual(client.get("/app").status_code, 302)
+
+        self.assertEqual(login(client, "a@example.com", "wrong-password").status_code, 401)
+        self.assertEqual(login(client, "nobody@example.com").status_code, 401)
+        self.assertEqual(login(client, "A@example.com").status_code, 302)
+
+        other = web.app.test_client()
+        for _ in range(auth.MAX_FAILURES):
+            login(other, "viewer2@example.com", "wrong-password")
+        self.assertEqual(login(other, "viewer2@example.com").status_code, 429)
+
+        db.query("DELETE FROM users WHERE email = 'a@example.com' RETURNING id")
+        self.assertEqual(client.get("/api/me").status_code, 401)
+
+
+def submit(client, path, **form):
+    client.get(path)
+    with client.session_transaction() as s:
+        form["csrf"] = s.get("csrf", "")
+    return client.post(path, data=form)
+
+
+def register(client, email, password=PASSWORD, confirm=None):
+    return submit(client, "/register", email=email, password=password, confirm=confirm or password)
+
+
+def login(client, email, password=PASSWORD):
+    return submit(client, "/login", email=email, password=password)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,3 @@
-"""One-time historical seed. Separate path from the scheduled job:
-
-  1. `seed fetch`: bulk-download history to data/raw/ (resumable; existing files are skipped).
-  2. `seed load`:  raw files -> normalized rows -> bulk COPY into Postgres -> dedupe.
-
-The fetch time is saved in data/raw/manifest.json and becomes each source's first watermark,
-so the first live run picks up exactly where the seed ended (minus the 1-day overlap).
-"""
-
 import json
 from datetime import datetime
 
@@ -60,7 +51,7 @@ def fetch(sources=("musicbrainz", "youtube", "setlistfm")):
 
     m = _load(MANIFEST) if MANIFEST.exists() else {}
     for s in sources:
-        m.setdefault(s, started)  # keep the earliest fetch time if fetch is re-run
+        m.setdefault(s, started)
     _save(MANIFEST, m)
     print("raw files saved under", RAW)
 

@@ -1,5 +1,3 @@
-"""Postgres access."""
-
 import json
 from datetime import datetime, timezone
 
@@ -8,7 +6,6 @@ from psycopg.rows import dict_row
 
 from . import config
 
-# Column names, in load order. Types live in sql/schema.sql.
 EVENT_FIELDS = ("source", "source_id", "artist_id", "type", "title", "url", "event_time", "published_at",
                 "ingested_at", "payload")
 ARTIST_FIELDS = ("id", "name", "mb_name", "mbid", "kind", "youtube_channel_id", "updated_at")
@@ -19,7 +16,6 @@ RUN_FIELDS = ("run_id", "source", "mode", "started_at", "finished_at", "status",
 
 
 def connect() -> psycopg.Connection:
-    # ponytail: one connection per call; add psycopg_pool if the web app gets real traffic.
     return psycopg.connect(config.DATABASE_URL, autocommit=True, row_factory=dict_row,
                            options="-c timezone=UTC")
 
@@ -30,7 +26,6 @@ def query(sql: str, params: dict | None = None) -> list[dict]:
 
 
 def setup():
-    """Create tables and views. Safe to re-run."""
     sql = (config.ROOT / "sql" / "schema.sql").read_text(encoding="utf-8")
     with connect() as c, c.transaction():
         c.execute(sql)
@@ -44,7 +39,6 @@ def _copy(cur, table: str, rows, fields):
 
 
 def load_rows(table: str, rows, fields, *, truncate: bool):
-    """Bulk load in one transaction, so readers never see a half-replaced table."""
     with connect() as c, c.transaction(), c.cursor() as cur:
         if truncate:
             cur.execute(f"TRUNCATE {table}")
@@ -52,11 +46,6 @@ def load_rows(table: str, rows, fields, *, truncate: bool):
 
 
 def insert_events(rows) -> int:
-    """Add events whose (source, source_id) is new. Returns how many were new.
-
-    Existing rows are left alone, except Ticketmaster's: shows get rescheduled and repriced, so
-    those are refreshed (first-seen ingested_at / published_at are kept).
-    """
     cols = ", ".join(EVENT_FIELDS)
     with connect() as c, c.transaction(), c.cursor() as cur:
         cur.execute("CREATE TEMP TABLE incoming (LIKE events) ON COMMIT DROP")
@@ -77,7 +66,6 @@ def insert_events(rows) -> int:
 
 
 def purge(sources: list[str]) -> int:
-    """Remove every event from the given sources. Returns rows removed."""
     with connect() as c:
         return c.execute("DELETE FROM events WHERE source = ANY(%s)", [list(sources)]).rowcount
 

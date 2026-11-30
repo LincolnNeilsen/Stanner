@@ -1,5 +1,3 @@
-"""The list of followed artists that every fetcher iterates over."""
-
 import json
 
 from . import config, db
@@ -8,7 +6,6 @@ CACHE = config.CACHE_DIR / "followed_artists.json"
 
 
 def followed(offline: bool = False) -> list[dict]:
-    """Followed tree from the database, or the local cache written by the MusicBrainz crawl."""
     if offline:
         if not CACHE.exists():
             raise RuntimeError("No local artist cache. Run: python -m stanner run musicbrainz --dry-run")
@@ -25,7 +22,6 @@ def followed(offline: bool = False) -> list[dict]:
 
 
 def write_cache(artists: dict, links: list, follows: list[str]):
-    """Mirror of the followed_artists view, computed locally (used by --dry-run and seeding)."""
     children, parents = {}, {}
     for l in links:
         children.setdefault(l["parent_id"], []).append(l["child_id"])

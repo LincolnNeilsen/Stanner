@@ -1,5 +1,3 @@
-"""Ticketmaster Discovery: upcoming concerts. One call per artist (5k/day budget)."""
-
 from datetime import datetime
 
 from .. import config
@@ -8,7 +6,7 @@ from . import event
 
 NAME = "ticketmaster"
 API = "https://app.ticketmaster.com/discovery/v2"
-_limit = RateLimiter(0.25)  # 5 req/s
+_limit = RateLimiter(0.25)
 
 
 def _when(ev) -> datetime | None:
@@ -21,7 +19,6 @@ def _when(ev) -> datetime | None:
 
 
 def fetch(artists: list[dict], since) -> list[dict]:
-    """Upcoming events have no 'since' filter; every run re-reads them and dedupe keeps the first."""
     if not config.TICKETMASTER_API_KEY:
         raise RuntimeError("TICKETMASTER_API_KEY is not set")
     from ..db import now
@@ -35,7 +32,7 @@ def fetch(artists: list[dict], since) -> list[dict]:
         for ev in (d.get("_embedded") or {}).get("events", []):
             names = {x["name"].casefold() for x in (ev.get("_embedded") or {}).get("attractions", [])}
             if a["name"].casefold() not in names:
-                continue  # keyword search is fuzzy; require an exact attraction match
+                continue
             venue = ((ev.get("_embedded") or {}).get("venues") or [{}])[0]
             rows.append(event(NAME, f"{a['id']}:{ev['id']}", a["id"], "concert", ev["name"], ev.get("url"),
                               event_time=_when(ev), published_at=now(), payload={

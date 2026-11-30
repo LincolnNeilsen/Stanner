@@ -1,9 +1,3 @@
-"""MusicBrainz: artist tree (members, sub-units, aliases) and release groups.
-
-Tree walk goes *downward* only. From a parent's point of view, children are relations with
-direction == "backward" for "member of band" and "subgroup" (verified against live data).
-"""
-
 import re
 
 from .. import config
@@ -12,17 +6,15 @@ from . import event, parse_date
 
 NAME = "musicbrainz"
 API = "https://musicbrainz.org/ws/2"
-_limit = RateLimiter(1.1)  # MusicBrainz allows 1 req/s
+_limit = RateLimiter(1.1)
 
 CHILD_RELATIONS = {"member of band": "member", "subgroup": "subgroup"}
 _CHANNEL_RX = re.compile(r"youtube\.com/channel/(UC[\w-]{22})")
 _HANDLE_RX = re.compile(r"youtube\.com/(@[\w.\-]+|user/[\w.\-]+|c/[\w.\-]+)")
 
 
-# MusicBrainz throttles by IP with 503s; shared GitHub runner IPs hit this even at 1 req/s.
-# Be patient: 8 retries with backoff 3s, 6s, 12s ... (capped at 120s), honoring Retry-After.
 _RETRY = {"retries": 8, "backoff": 3}
-warnings: list[str] = []  # per-run notes the pipeline records in ingest_runs.error
+warnings: list[str] = []
 
 
 def _get(url, params):
@@ -58,7 +50,6 @@ def _youtube_channel(a: dict) -> str | None:
 
 
 def crawl(follows: list[str], overrides: dict) -> tuple[dict, list, dict]:
-    """BFS from seed follows. Returns (artists by id, links, raw lookups by id)."""
     artists, links, raw = {}, [], {}
     queue = [(m, 0) for m in follows]
     while queue and len(artists) < config.MAX_ARTISTS:
@@ -86,7 +77,7 @@ def crawl(follows: list[str], overrides: dict) -> tuple[dict, list, dict]:
             if r["type"] in CHILD_RELATIONS and r["direction"] == "backward":
                 rel = CHILD_RELATIONS[r["type"]]
             elif r["type"] == "is person" and kind == "person":
-                rel = "alias"  # stage names / solo personas of a person
+                rel = "alias"
             if rel:
                 links.append({"parent_id": mbid, "child_id": other["id"], "relation": rel,
                               "ended": bool(r.get("ended"))})
@@ -117,16 +108,11 @@ def to_event(rg: dict, artist_id: str) -> dict:
 
 
 def fetch(artists: list[dict], since) -> list[dict]:
-    """Release groups are not filterable by date, so fetch all; dedupe drops the known ones.
-
-    One artist failing (after retries) is skipped and noted, not fatal: the next daily run
-    re-reads everything. The run fails only if most artists fail (MusicBrainz is down).
-    """
     rows, failed = [], []
     for a in artists:
         try:
             rows += [to_event(rg, a["id"]) for rg in release_groups(a["id"])]
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             failed.append(a["name"])
             print(f"  musicbrainz: skipped {a['name']}: {type(e).__name__}")
     if failed and len(failed) > len(artists) / 2:
