@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 30
     env:
       # healthchecks.io dead-man's switch: alerts if pings stop (job never ran) or a /fail arrives.
-      HC_URL: ${{ secrets.HOURLYINGEST }}
+      HC_URL: ${{ secrets.HC_PING_HOURLY }}
     steps:
       - name: Ping healthchecks (start)
         run: '[ -z "$HC_URL" ] || curl -fsS -m 10 --retry 3 "$HC_URL/start" || true'
