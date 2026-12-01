@@ -1,5 +1,16 @@
 # Stanner
 
+# CS452 Final Project Log
+
+This is the starting point for CS452.
+
+| Date | What | Hours |
+|------|------|-------|
+| 11/17/2026 | Created repo and project log | 0.5 |
+| 11/30/2026 | Data scraping and legal terms review; moved to Docker and Postgres For development; added accounts, follows, JamBase concerts and upcoming pages, Created Roadmap. | 6.0 |
+| **Total** | | **6.5** |
+
+
 Artist tracker data pipeline (CS 452). Ingests MusicBrainz, YouTube, and concert data into Postgres.
 
 The scheduled GitHub Actions on `main` still write to BigQuery and stay that way until the AWS cutover.
