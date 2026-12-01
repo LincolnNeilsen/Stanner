@@ -152,6 +152,7 @@ async function api(path, body, headers = {}) {
   return r.json();
 }
 const me = api("/api/me");
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 function followButton(host, id, following, after) {
   const b = document.createElement("button");
@@ -319,7 +320,7 @@ function filterBar(host, counts, onChange, extraHtml = "") {
   return { setTab(k) { const c = host.querySelector(`.chip[data-k="${k}"]`); if (c) c.click(); } };
 }
 const toQuery = (state, ids) => state.tab === "upcoming"
-  ? { ids, upcoming: true, q: state.q } : { ids, type: state.tab, q: state.q };
+  ? { ids, upcoming: true, tz: TZ, q: state.q } : { ids, type: state.tab, q: state.q };
 
 function renderArtist(id) {
   const a = A(id);
@@ -416,7 +417,7 @@ async function upcomingPage(title, sub, draw) {
     <h1>${title}</h1><div class="sub">${sub}</div><div id="ahead"><div class="loading">Loading…</div></div>`;
   const host = $("#ahead");
   try {
-    const data = await api("/api/upcoming");
+    const data = await api(`/api/upcoming?tz=${encodeURIComponent(TZ)}`);
     if (host.isConnected) draw(host, data);
   } catch (err) { if (host.isConnected) host.innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
 }

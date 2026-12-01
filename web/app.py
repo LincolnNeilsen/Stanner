@@ -2,6 +2,7 @@ import os
 import sys
 import time
 import uuid
+import zoneinfo
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -18,6 +19,11 @@ from stanner.sources import musicbrainz
 STATIC = Path(__file__).parent / "static"
 OFFICIAL = "'musicbrainz', 'youtube', 'setlistfm', 'ticketmaster', 'jambase'"
 MAX_FOLLOWS = 50
+ZONES = zoneinfo.available_timezones() - {"localtime", "posixrules", "Factory"}
+WHEN = "COALESCE(e.event_time, e.published_at)"
+FROM_TODAY = f"""(CASE WHEN {WHEN} = date_trunc('day', {WHEN})
+    THEN {WHEN} >= (%(now)s::timestamptz AT TIME ZONE %(tz)s)::date::timestamp AT TIME ZONE 'UTC'
+    ELSE {WHEN} >= date_trunc('day', %(now)s::timestamptz AT TIME ZONE %(tz)s) AT TIME ZONE %(tz)s END)"""
 app = Flask(__name__, static_folder=None)
 auth.init_app(app)
 _cache: dict = {}
@@ -85,6 +91,10 @@ def my_graph() -> dict:
         queue += [c["id"] for c in mine[aid]["children"]]
     return {"seeds": list(names),
             "artists": {i: {**a, "parents": [p for p in a["parents"] if p["id"] in mine]} for i, a in mine.items()}}
+
+
+def viewer_today(tz) -> dict:
+    return {"now": db.now(), "tz": tz if isinstance(tz, str) and tz in ZONES else "UTC"}
 
 
 def json_body() -> dict:
@@ -188,17 +198,15 @@ def upcoming_events():
     rows = run(f"""
         SELECT e.source, e.source_id, e.artist_id, e.type, e.title, e.url, e.event_time, e.published_at,
                e.payload,
-               CASE WHEN COALESCE(e.event_time, e.published_at) < date_trunc('day', now()) OR e.source = 'youtube'
-                    THEN 'teasers'
+               CASE WHEN e.source = 'youtube' THEN 'teasers'
                     WHEN e.type = 'concert' THEN 'concerts' ELSE 'releases' END AS section
         FROM events e
         WHERE e.artist_id = ANY(%(ids)s::text[]) AND e.source IN ({OFFICIAL})
-          AND ((e.type IN ('concert', 'release', 'announcement') AND e.source <> 'youtube'
-                AND COALESCE(e.event_time, e.published_at) >= date_trunc('day', now()))
+          AND ((e.type IN ('concert', 'release', 'announcement') AND e.source <> 'youtube' AND {FROM_TODAY})
                OR (e.type = 'announcement' AND e.source = 'youtube'
                    AND e.published_at >= now() - interval '30 days'))
         ORDER BY COALESCE(e.event_time, e.published_at), e.source, e.source_id
-        LIMIT 2000""", ids=list(my_graph()["artists"]))
+        LIMIT 2000""", ids=list(my_graph()["artists"]), **viewer_today(request.args.get("tz")))
     found = {"concerts": [], "releases": [], "teasers": []}
     for r in rows:
         r["payload"] = r["payload"] or {}
@@ -219,11 +227,11 @@ def events():
     upcoming = bool(q.get("upcoming"))
     if upcoming:
         when = f"""e.source IN ({OFFICIAL}) AND (
-                     COALESCE(e.event_time, e.published_at) >= now()
+                     {FROM_TODAY}
                      OR (e.type = 'announcement' AND e.published_at >= now() - interval '30 days'))"""
-        order = """(COALESCE(e.event_time, e.published_at) >= now()) DESC,
-                   CASE WHEN COALESCE(e.event_time, e.published_at) >= now()
-                        THEN EXTRACT(EPOCH FROM COALESCE(e.event_time, e.published_at))
+        order = f"""{FROM_TODAY} DESC,
+                   CASE WHEN {FROM_TODAY}
+                        THEN EXTRACT(EPOCH FROM {WHEN})
                         ELSE -EXTRACT(EPOCH FROM e.published_at) END"""
     else:
         when = "COALESCE(e.published_at, e.event_time) <= now()"
@@ -241,7 +249,7 @@ def events():
         LIMIT %(limit)s OFFSET %(offset)s"""
     rows = run(sql, ids=ids, type=q.get("type") or "", source=q.get("source") or "",
                q=(q.get("q") or "").strip(), limit=max(0, min(int(q.get("limit", 50)), 200)),
-               offset=max(int(q.get("offset", 0)), 0))
+               offset=max(int(q.get("offset", 0)), 0), **viewer_today(q.get("tz")))
     for r in rows:
         r["payload"] = r["payload"] or {}
     return jsonify(rows)

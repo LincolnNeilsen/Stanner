@@ -1,6 +1,6 @@
 import sys
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -159,6 +159,32 @@ class Database(TestDatabase):
         found = {k: [e["source_id"] for e in v] for k, v in client.get("/api/upcoming").get_json().items()}
         self.assertEqual(found, {"concerts": ["show-today", "later-show"], "releases": ["out-today", "album-soon"],
                                  "teasers": ["teaser-new", "teaser-week"]})
+
+    def test_today_is_the_viewers_day(self):
+        def utc(*args):
+            return datetime(*args, tzinfo=timezone.utc)
+
+        def add(sid, when):
+            return event("jambase", sid, "g", "concert", sid, "u", published_at=when, event_time=when)
+
+        db.insert_events([
+            add("dated-today", utc(2026, 11, 30)), add("dated-yesterday", utc(2026, 11, 29)),
+            add("this-morning", utc(2026, 11, 30, 15)), add("last-night", utc(2026, 11, 30, 6)),
+        ])
+        client = web.app.test_client()
+        register(client, "zones@example.com")
+        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
+                    SELECT id, 'g', 'Group', 'group' FROM users RETURNING mbid""")
+        with mock.patch.object(db, "now", return_value=utc(2026, 12, 1, 2)):
+            def ahead(tz):
+                found = client.get("/api/upcoming", query_string={"tz": tz}).get_json()["concerts"]
+                listed = client.post("/api/events", json={"upcoming": True, "tz": tz}).get_json()
+                self.assertEqual([e["source_id"] for e in listed], [e["source_id"] for e in found])
+                return [e["source_id"] for e in found]
+
+            self.assertEqual(ahead("America/Denver"), ["dated-today", "this-morning"])
+            self.assertEqual(ahead("UTC"), [])
+            self.assertEqual(ahead("Not/AZone'; --"), [])
 
     def test_new_artists_get_their_history(self):
         db.insert_events([event("youtube", "old1", "old", "video", "t", "u", published_at=db.now())])
