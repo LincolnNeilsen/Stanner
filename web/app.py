@@ -182,6 +182,31 @@ def unfollow():
     return jsonify(ok=True)
 
 
+@app.get("/api/upcoming")
+@login_required
+def upcoming_events():
+    rows = run(f"""
+        SELECT e.source, e.source_id, e.artist_id, e.type, e.title, e.url, e.event_time, e.published_at,
+               e.payload,
+               CASE WHEN COALESCE(e.event_time, e.published_at) < date_trunc('day', now()) OR e.source = 'youtube'
+                    THEN 'teasers'
+                    WHEN e.type = 'concert' THEN 'concerts' ELSE 'releases' END AS section
+        FROM events e
+        WHERE e.artist_id = ANY(%(ids)s::text[]) AND e.source IN ({OFFICIAL})
+          AND ((e.type IN ('concert', 'release', 'announcement') AND e.source <> 'youtube'
+                AND COALESCE(e.event_time, e.published_at) >= date_trunc('day', now()))
+               OR (e.type = 'announcement' AND e.source = 'youtube'
+                   AND e.published_at >= now() - interval '30 days'))
+        ORDER BY COALESCE(e.event_time, e.published_at), e.source, e.source_id
+        LIMIT 2000""", ids=list(my_graph()["artists"]))
+    found = {"concerts": [], "releases": [], "teasers": []}
+    for r in rows:
+        r["payload"] = r["payload"] or {}
+        found[r.pop("section")].append(r)
+    found["teasers"].reverse()
+    return jsonify(found)
+
+
 @app.post("/api/events")
 @login_required
 def events():

@@ -19,8 +19,8 @@ def concert(number: int, **extra) -> dict:
     return {"identifier": f"jambase:{number}", "name": f"Show {number}", "url": f"https://jambase.test/{number}",
             "startDate": (db.now() + timedelta(days=number)).isoformat(), "eventStatus": "scheduled",
             "location": {"name": "Hall", "address": {"addressLocality": "Provo",
-                                                     "addressCountry": {"name": "United States",
-                                                                        "alternateName": "US"}}}, **extra}
+                                                     "addressCountry": {"identifier": "US", "name": "United States",
+                                                                        "alternateName": "USA"}}}, **extra}
 
 
 def reply(*events):

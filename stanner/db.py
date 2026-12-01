@@ -60,8 +60,10 @@ def insert_events(rows) -> int:
             ORDER BY source, source_id, ingested_at
             ON CONFLICT (source, source_id) DO UPDATE
               SET title = EXCLUDED.title, url = EXCLUDED.url, event_time = EXCLUDED.event_time,
-                  payload = EXCLUDED.payload
-              WHERE events.source IN ('ticketmaster', 'jambase')""")
+                  payload = EXCLUDED.payload, type = EXCLUDED.type,
+                  published_at = CASE WHEN events.source = 'musicbrainz' THEN EXCLUDED.published_at
+                                      ELSE events.published_at END
+              WHERE events.source IN ('ticketmaster', 'jambase', 'musicbrainz')""")
     return new
 
 

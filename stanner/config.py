@@ -14,10 +14,17 @@ FOLLOWS_FILE = ROOT / "config" / "follows.toml"
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://stanner:stanner-local@localhost:5432/stanner")
 
-YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY", "")
-TICKETMASTER_API_KEY = os.getenv("TICKETMASTER_API_KEY", "")
-SETLIST_FM_API_KEY = os.getenv("SETLIST_FM_API_KEY", "")
-JAMBASE_API_KEY = os.getenv("JAMBASE_API_KEY", "")
+
+
+def api_key(name: str) -> str:
+    value = os.getenv(name, "").strip()
+    return "" if value.startswith("your-") else value
+
+
+YOUTUBE_API_KEY = api_key("YOUTUBE_API_KEY")
+TICKETMASTER_API_KEY = api_key("TICKETMASTER_API_KEY")
+SETLIST_FM_API_KEY = api_key("SETLIST_FM_API_KEY")
+JAMBASE_API_KEY = api_key("JAMBASE_API_KEY")
 JAMBASE_MONTHLY_CAP = int(os.getenv("JAMBASE_MONTHLY_CAP") or 900)
 USER_AGENT = os.getenv(
     "MUSICBRAINZ_USER_AGENT", "Stanner/0.1 (https://github.com/LincolnNeilsen/Stanner)"

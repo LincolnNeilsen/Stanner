@@ -3,11 +3,12 @@ from datetime import datetime
 from .. import config
 from ..classify import classify_video
 from ..http import RateLimiter, get
-from . import event
+from . import each, event
 
 NAME = "youtube"
 API = "https://www.googleapis.com/youtube/v3"
 _limit = RateLimiter(0.5)
+warnings: list[str] = []
 
 
 def _auth() -> dict:
@@ -16,7 +17,7 @@ def _auth() -> dict:
 
 def resolve_handle(handle: str) -> str | None:
     if not config.YOUTUBE_API_KEY:
-        return None
+        raise RuntimeError("YOUTUBE_API_KEY is not set")
     if handle.startswith("@"):
         params = {"forHandle": handle}
     elif handle.startswith("user/"):
@@ -55,19 +56,19 @@ def _uploads(channel_id: str):
         params["pageToken"] = d["nextPageToken"]
 
 
-def fetch(artists: list[dict], since) -> list[dict]:
-    rows = []
-    for a in artists:
-        ch = a.get("youtube_channel_id")
-        if not ch:
-            continue
-        cutoff = None if a.get("backfill") else since
-        for items in _uploads(ch):
-            new = [i for i in items if not cutoff or _published(i) >= cutoff]
-            rows += seed_events(new, a["id"], ch)
-            if not cutoff or len(new) < len(items):
-                break
+def _recent(artist: dict, since) -> list[dict]:
+    channel, rows = artist["youtube_channel_id"], []
+    cutoff = None if artist.get("backfill") else since
+    for items in _uploads(channel):
+        new = [i for i in items if not cutoff or _published(i) >= cutoff]
+        rows += seed_events(new, artist["id"], channel)
+        if not cutoff or len(new) < len(items):
+            break
     return rows
+
+
+def fetch(artists: list[dict], since) -> list[dict]:
+    return each([a for a in artists if a.get("youtube_channel_id")], lambda a: _recent(a, since), warnings)
 
 
 def seed_fetch(channel_id: str) -> list[dict]:

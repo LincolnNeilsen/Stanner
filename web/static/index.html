@@ -35,6 +35,9 @@ aside { background: var(--panel); border-right: 1px solid var(--line); display: 
 .results .meta { font-size: 13px; color: var(--muted); }
 .add input { width: 100%; max-width: 420px; padding: 8px 10px; font: inherit; }
 .credit { padding: 0 24px 24px; font-size: 12px; }
+.month { margin: 22px 0 8px; font-size: 15px; }
+.toolbar select { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); max-width: 220px; }
+.problem { font-size: 12px; overflow-wrap: anywhere; margin: 8px 0 0; }
 .account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .search { padding: 0 12px 10px; }
 .home-btn { display: block; margin: 0 12px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-weight: 600; }
@@ -111,7 +114,9 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
   <aside id="side">
     <div class="brand"><a href="#/">Stanner</a></div>
     <a class="home-btn" id="home" href="#/">⌂ All artists dashboard</a>
-    <a class="home-btn" id="add" href="#/add">+ Add artists</a>
+    <a class="home-btn" href="#/concerts">Upcoming concerts</a>
+    <a class="home-btn" href="#/releases">Upcoming releases</a>
+    <a class="home-btn" href="#/add">+ Add artists</a>
     <div class="search"><input type="search" id="find" placeholder="Filter your artists…" aria-label="Filter your artists" autocomplete="off"></div>
     <div class="tree" id="tree"><div class="loading">Loading artists…</div></div>
     <form class="account" method="post" action="/logout">
@@ -232,7 +237,7 @@ function renderTree() {
   }
   el.innerHTML = G.seeds.length ? [...G.seeds].sort(byName).map(id => nodeHtml(id)).join("") : `<div class="empty">No artists yet</div>`;
 }
-$("#add").addEventListener("click", () => $("#side").classList.remove("open"));
+document.querySelectorAll(".home-btn").forEach(b => b.addEventListener("click", () => $("#side").classList.remove("open")));
 $("#tree").addEventListener("click", e => {
   const t = e.target.closest("[data-toggle]");
   if (t && t.dataset.toggle) { const id = t.dataset.toggle; expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderTree(); return; }
@@ -240,7 +245,10 @@ $("#tree").addEventListener("click", e => {
   if (n) { location.hash = `#/a/${n.dataset.id}`; $("#side").classList.remove("open"); }
 });
 $("#find").addEventListener("input", renderTree);
-setInterval(async () => { try { G = await api("/api/graph"); renderTree(); } catch (_) {} }, 10 * 60 * 1000);
+setInterval(async () => {
+  try { G = await api("/api/graph"); renderTree(); }
+  catch (err) { $("#tree").insertAdjacentHTML("afterbegin", `<div class="empty err" role="alert">Could not refresh: ${esc(err.message)}</div>`); }
+}, 10 * 60 * 1000);
 
 function eventHtml(e, showArtist) {
   const p = e.payload || {};
@@ -265,7 +273,8 @@ function eventHtml(e, showArtist) {
   if (p.kinds && p.kinds.length) bits.push(esc(p.kinds.join(" · ")));
   if (p.songs) bits.push(`${p.songs} songs`);
   const title = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener${e.source === "jambase" ? " nofollow" : ""}">${esc(e.title)}</a>` : esc(e.title);
-  return `<div class="ev"><div class="date">${day(when)}</div><div class="body">${thumb}<div><div class="t">${title}</div><div class="meta">${bits.join("<span>·</span>")}</div></div></div></div>`;
+  const partial = p.first_release_date && p.first_release_date.length < 10 ? p.first_release_date : "";
+  return `<div class="ev"><div class="date">${partial ? esc(partial) : day(when)}</div><div class="body">${thumb}<div><div class="t">${title}</div><div class="meta">${bits.join("<span>·</span>")}</div></div></div></div>`;
 }
 
 function eventList(container, base, showArtist) {
@@ -382,9 +391,66 @@ async function renderHome() {
     statusEl.innerHTML = `<table><tr><th>Source</th><th>Last run</th><th>Status</th><th class="num">New last run</th><th class="num">Errors 24h</th><th class="num">Total rows</th></tr>
       ${s.sources.map(r => `<tr><td>${esc(SOURCES[r.source] || r.source)}</td><td>${ago(r.last_finished)}</td>
         <td class="${r.last_status === "ok" ? "ok" : "err"}" title="${esc(r.last_error || "")}">${esc(r.last_status)}</td>
-        <td class="num">${fmt(r.last_new)}</td><td class="num ${r.errors_24h ? "err" : ""}">${fmt(r.errors_24h)}</td><td class="num">${fmt(r.total)}</td></tr>`).join("")}</table>`;
+        <td class="num">${fmt(r.last_new)}</td><td class="num ${r.errors_24h ? "err" : ""}">${fmt(r.errors_24h)}</td><td class="num">${fmt(r.total)}</td></tr>`).join("")}</table>
+      ${s.sources.filter(r => r.last_status !== "ok").map(r => `<p class="err problem" role="alert">${esc(SOURCES[r.source] || r.source)}: ${esc(r.last_error || r.last_status)}</p>`).join("")}`;
   } catch (err) { if (statusEl.isConnected) statusEl.innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
 }
+
+const monthOf = e => {
+  const iso = e.event_time || e.published_at;
+  return new Date(iso).toLocaleDateString(undefined, { month: "long", year: "numeric", ...(dateOnly(iso) ? { timeZone: "UTC" } : {}) });
+};
+function byMonth(rows) {
+  const months = new Map();
+  for (const r of rows) months.set(monthOf(r), [...(months.get(monthOf(r)) || []), r]);
+  return [...months].map(([m, list]) => `<h2 class="month">${esc(m)}</h2><div class="list">${list.map(r => eventHtml(r, true)).join("")}</div>`).join("");
+}
+const countryName = code => {
+  try { return /^[A-Z]{2}$/.test(code) ? new Intl.DisplayNames(undefined, { type: "region" }).of(code) : code; }
+  catch (_) { return code; }
+};
+
+async function upcomingPage(title, sub, draw) {
+  $("#view").innerHTML = `
+    <button class="menu-btn" onclick="document.getElementById('side').classList.add('open')">☰ Artists</button>
+    <h1>${title}</h1><div class="sub">${sub}</div><div id="ahead"><div class="loading">Loading…</div></div>`;
+  const host = $("#ahead");
+  try {
+    const data = await api("/api/upcoming");
+    if (host.isConnected) draw(host, data);
+  } catch (err) { if (host.isConnected) host.innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
+}
+
+const renderConcerts = () => upcomingPage("Upcoming concerts", "Shows from today onward for the artists you follow.", (host, { concerts }) => {
+  if (!concerts.length) {
+    host.innerHTML = `<div class="empty">No upcoming concerts found for your artists.</div>`;
+    return;
+  }
+  const name = e => A(e.artist_id) ? A(e.artist_id).name : "";
+  const options = pairs => pairs.sort((a, b) => a[1].localeCompare(b[1])).map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
+  const artists = [...new Map(concerts.map(e => [e.artist_id, name(e)]))];
+  const countries = [...new Set(concerts.map(e => e.payload.country).filter(Boolean))].map(c => [c, countryName(c)]);
+  host.innerHTML = `<div class="toolbar">
+      <input type="search" id="where" placeholder="City, venue or show…" aria-label="Search by city, venue or show">
+      <select id="who-plays" aria-label="Artist"><option value="">All artists</option>${options(artists)}</select>
+      <select id="country" aria-label="Country"><option value="">All countries</option>${options(countries)}</select>
+    </div><div class="sub" id="count" aria-live="polite"></div><div id="shows"></div>`;
+  const apply = () => {
+    const text = $("#where").value.trim().toLowerCase(), artist = $("#who-plays").value, country = $("#country").value;
+    const rows = concerts.filter(e => (!artist || e.artist_id === artist) && (!country || e.payload.country === country)
+      && (!text || [e.title, name(e), e.payload.venue, e.payload.city].join(" ").toLowerCase().includes(text)));
+    $("#count").textContent = `${fmt(rows.length)} show${rows.length === 1 ? "" : "s"}`;
+    $("#shows").innerHTML = rows.length ? byMonth(rows) : `<div class="empty">No shows match.</div>`;
+  };
+  host.querySelectorAll("input, select").forEach(el => el.oninput = apply);
+  apply();
+});
+
+const renderReleases = () => upcomingPage("Upcoming releases", "Dated releases from today onward, then recent official teasers.", (host, { releases, teasers }) => {
+  host.innerHTML = (releases.length ? byMonth(releases) : `<div class="empty">No dated releases announced for your artists.</div>`)
+    + `<h2 class="month">Teasers from the last 30 days</h2>`
+    + (teasers.length ? `<div class="list">${teasers.map(r => eventHtml(r, true)).join("")}</div>` : `<div class="empty">No recent teasers.</div>`);
+});
 
 function route() {
   const m = location.hash.match(/^#\/a\/([0-9a-f-]{36})/);
@@ -395,10 +461,10 @@ function route() {
     while (p && !expanded.has(p.id)) { expanded.add(p.id); p = A(p.id).parents[0]; }
   }
   renderTree();
-  const adding = location.hash === "#/add";
-  $("#add").classList.toggle("active", adding);
-  $("#home").classList.toggle("active", !current && !adding);
-  adding ? renderAdd() : current ? renderArtist(current) : renderHome();
+  const page = { "#/add": renderAdd, "#/concerts": renderConcerts, "#/releases": renderReleases }[location.hash];
+  document.querySelectorAll(".home-btn").forEach(b => b.classList.toggle("active",
+    !current && b.getAttribute("href") === (page ? location.hash : "#/")));
+  page ? page() : current ? renderArtist(current) : renderHome();
   $("main").scrollTop = 0; window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);

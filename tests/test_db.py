@@ -124,6 +124,42 @@ class Database(TestDatabase):
         self.assertEqual(first.get("/api/graph").get_json()["artists"], {})
         self.assertEqual(second.get("/api/graph").get_json()["seeds"], [NEW])
 
+    def test_release_dates_follow_musicbrainz(self):
+        first = event("musicbrainz", "rg", "g", "release", "Album", "u")
+        db.insert_events([first])
+        later = db.now() + timedelta(days=30)
+        db.insert_events([event("musicbrainz", "rg", "g", "announcement", "Album", "u", published_at=later,
+                                event_time=later)])
+        row = db.query("SELECT type, published_at, event_time, ingested_at FROM events")[0]
+        self.assertEqual((row["type"], row["published_at"], row["event_time"]), ("announcement", later, later))
+        self.assertEqual(row["ingested_at"], first["ingested_at"])
+
+    def test_upcoming_pages(self):
+        now = db.now()
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+        def add(source, sid, type_, days, artist="g"):
+            when = today + timedelta(days=days)
+            return event(source, sid, artist, type_, sid, "u", published_at=when,
+                         event_time=None if source == "youtube" else when)
+
+        db.insert_events([
+            add("jambase", "later-show", "concert", 40), add("jambase", "show-today", "concert", 0),
+            add("setlistfm", "old-show", "concert", -1), add("musicbrainz", "album-soon", "announcement", 5),
+            add("musicbrainz", "out-today", "release", 0), add("musicbrainz", "old-album", "release", -3),
+            add("youtube", "teaser-old", "announcement", -40), add("youtube", "teaser-week", "announcement", -7),
+            add("youtube", "teaser-new", "announcement", -1), add("youtube", "video-new", "video", -1),
+            add("jambase", "not-mine", "concert", 3, artist="other"),
+        ])
+        client = web.app.test_client()
+        self.assertEqual(client.get("/api/upcoming").status_code, 401)
+        register(client, "ahead@example.com")
+        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
+                    SELECT id, 'g', 'Group', 'group' FROM users RETURNING mbid""")
+        found = {k: [e["source_id"] for e in v] for k, v in client.get("/api/upcoming").get_json().items()}
+        self.assertEqual(found, {"concerts": ["show-today", "later-show"], "releases": ["out-today", "album-soon"],
+                                 "teasers": ["teaser-new", "teaser-week"]})
+
     def test_new_artists_get_their_history(self):
         db.insert_events([event("youtube", "old1", "old", "video", "t", "u", published_at=db.now())])
         arts = [{"id": "old", "youtube_channel_id": "UCold"}, {"id": "fresh", "youtube_channel_id": "UCfresh"}]

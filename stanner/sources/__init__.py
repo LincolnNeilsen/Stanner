@@ -1,5 +1,38 @@
 from datetime import datetime
 
+from ..http import redact
+
+MAX_FAILURES_IN_A_ROW = 5
+
+
+def describe(error: Exception) -> str:
+    return redact(f"{type(error).__name__}: {error}")[:300]
+
+
+def each(artists: list[dict], fetch_one, warnings: list[str]) -> list[dict]:
+    rows, failed, streak, tried = [], [], 0, 0
+    for a in artists:
+        tried += 1
+        try:
+            rows += fetch_one(a)
+            streak = 0
+        except Exception as e:
+            name = a.get("name") or a["id"]
+            print(f"  failed for {name}: {describe(e)}")
+            failed.append((name, describe(e)))
+            streak += 1
+            if streak == MAX_FAILURES_IN_A_ROW:
+                break
+    if failed:
+        summary = (f"{len(failed)} of {len(artists)} artists failed ({', '.join(n for n, _ in failed[:10])}); "
+                   f"first error: {failed[0][1]}")
+        if tried < len(artists):
+            summary += f"; stopped after {streak} failures in a row, {len(artists) - tried} not tried"
+        if len(failed) == tried:
+            raise RuntimeError(summary)
+        warnings.append(summary)
+    return rows
+
 
 def event(source, source_id, artist_id, type_, title, url, *, published_at=None, event_time=None,
           payload=None) -> dict:

@@ -103,6 +103,7 @@ Each phase ends with a check. Don't start the next until it passes.
 - [ ] Limit pipeline status and error text to an admin account.
 - [x] Pipeline follows the union of `follows.toml` and `user_follows`. New follows fill in on the next ingest run. Cap follows per user.
 - [x] Per-user feed and upcoming concerts.
+- [x] Dashboard pages for upcoming concerts and upcoming releases.
 - [ ] Best concert: rank by distance (home location on the user), date, price; missing price stays neutral.
 - [ ] `.ics` download per show. Conflict flag only if time allows (needs the user's calendar uploaded or linked).
 

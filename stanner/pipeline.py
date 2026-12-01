@@ -1,11 +1,12 @@
 import json
+import sys
 import traceback
 import uuid
 from datetime import timedelta
 
 from . import artists as artists_mod
 from . import config, db
-from .sources import jambase, musicbrainz, setlistfm, ticketmaster, youtube
+from .sources import describe, jambase, musicbrainz, setlistfm, ticketmaster, youtube
 
 SOURCES = {m.NAME: m for m in (youtube, ticketmaster, jambase, musicbrainz, setlistfm)}
 
@@ -19,12 +20,16 @@ def refresh_artist_tree(dry_run: bool) -> list[dict]:
         raise RuntimeError("no followed artists in config/follows.toml or user accounts")
     print("Walking MusicBrainz tree...")
     try:
-        arts, links, _ = musicbrainz.crawl(f["follow"], f["overrides"])
+        known, known_links = {}, []
+        if not dry_run:
+            known = {r["id"]: r for r in db.query(
+                "SELECT id, name, mb_name, mbid, kind, youtube_channel_id FROM artists")}
+            known_links = db.query("SELECT parent_id, child_id, relation, ended FROM artist_links")
+        arts, links, _ = musicbrainz.crawl(f["follow"], f["overrides"], known, known_links)
     except Exception as e:
         if dry_run:
             raise
-        musicbrainz.warnings.append(f"tree walk failed ({type(e).__name__}); kept existing artist tree")
-        print(f"  tree walk failed: {e}; using the artist tree already in the database")
+        musicbrainz.warnings.append(f"artist list not updated, kept the existing one; {describe(e)}")
         return artists_mod.followed()
     tree = artists_mod.write_cache(arts, links, f["follow"])
     if not dry_run:
@@ -70,26 +75,29 @@ def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:
             print(f"[{name}] dry run: {len(rows)} rows fetched (not written)")
             out = config.CACHE_DIR / f"dryrun_{name}.json"
             out.write_text(json.dumps(rows, default=str, ensure_ascii=False, indent=1), encoding="utf-8")
-            return True
-        if rows:
-            run["rows_new"] = db.insert_events(rows)
-        if hasattr(mod, "settle"):
-            mod.settle()
+        else:
+            if rows:
+                run["rows_new"] = db.insert_events(rows)
+            if hasattr(mod, "settle"):
+                mod.settle()
         run.update(status="ok", watermark=started)
-        notes = getattr(mod, "warnings", None)
-        if notes:
-            run["error"] = "; ".join(notes)[:2000]
-            notes.clear()
-        print(f"[{name}] fetched={len(rows)} new={run['rows_new']}")
-        return True
     except Exception as e:
         traceback.print_exc()
-        run.update(status="error", error=f"{type(e).__name__}: {e}"[:2000])
-        return False
-    finally:
-        if not dry_run:
-            run["finished_at"] = db.now()
-            try:
-                db.record_run(**run)
-            except Exception:
-                traceback.print_exc()
+        run.update(status="error", error=describe(e))
+    notes = getattr(mod, "warnings", [])
+    if notes:
+        if run["status"] == "ok":
+            run.update(status="partial", watermark=None)
+        run["error"] = "; ".join(filter(None, [run["error"], *notes]))[:2000]
+        notes.clear()
+    print(f"[{name}] {run['status']}: fetched={run['rows_fetched']} new={run['rows_new']}")
+    if run["error"]:
+        print(f"[{name}] {run['error']}", file=sys.stderr)
+    if not dry_run:
+        run["finished_at"] = db.now()
+        try:
+            db.record_run(**run)
+        except Exception as e:
+            print(f"[{name}] could not record this run: {describe(e)}", file=sys.stderr)
+            return False
+    return run["status"] == "ok"

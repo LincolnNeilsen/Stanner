@@ -5,7 +5,7 @@ import requests
 
 from .. import config, db
 from ..http import RateLimiter, get
-from . import event
+from . import describe, event
 
 NAME = "jambase"
 METERED = True
@@ -34,7 +34,7 @@ def _when(text: str | None, zone: str | None) -> datetime | None:
 
 
 def _code(value):
-    return value.get("alternateName") or value.get("name") if isinstance(value, dict) else value
+    return value.get("identifier") or value.get("name") if isinstance(value, dict) else value
 
 
 def to_event(ev: dict, artist_id: str) -> dict:
@@ -99,10 +99,14 @@ def fetch(artists: list[dict], since) -> list[dict]:
             continue
         rows += found
         _seen[mbid] = [r["source_id"] for r in found]
-    if failed and not _seen:
-        raise failed[0]
     if failed:
-        warnings.append(f"partial: {len(failed)} artists failed ({type(failed[0]).__name__})")
+        untried = len(due[:room]) - len(_seen) - len(failed)
+        summary = f"{len(failed)} artists failed; first error: {describe(failed[0])}"
+        if untried:
+            summary += f"; stopped early, {untried} not tried"
+        if not _seen:
+            raise RuntimeError(summary)
+        warnings.append(summary)
     return rows
 
 

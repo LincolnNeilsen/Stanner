@@ -3,7 +3,7 @@ from functools import lru_cache
 
 from .. import config
 from ..http import RateLimiter, get
-from . import event, parse_date
+from . import MAX_FAILURES_IN_A_ROW, describe, each, event, parse_date
 
 NAME = "musicbrainz"
 API = "https://musicbrainz.org/ws/2"
@@ -75,39 +75,72 @@ def _youtube_channel(a: dict) -> str | None:
     return None
 
 
-def crawl(follows: list[str], overrides: dict) -> tuple[dict, list, dict]:
+def _links(a: dict, mbid: str, kind: str) -> list[dict]:
+    out = []
+    for r in a.get("relations") or []:
+        other = r.get("artist")
+        if not other:
+            continue
+        rel = None
+        if r["type"] in CHILD_RELATIONS and r["direction"] == "backward":
+            rel = CHILD_RELATIONS[r["type"]]
+        elif r["type"] == "is person" and kind == "person":
+            rel = "alias"
+        if rel:
+            out.append({"parent_id": mbid, "child_id": other["id"], "relation": rel,
+                        "ended": bool(r.get("ended"))})
+    return out
+
+
+def crawl(follows: list[str], overrides: dict, known: dict | None = None,
+          known_links: list | None = None) -> tuple[dict, list, dict]:
+    known = known or {}
     artists, links, raw = {}, [], {}
+    failed, channel_failed, streak = [], [], 0
     queue = [(m, 0) for m in follows]
     while queue and len(artists) < config.MAX_ARTISTS:
         mbid, depth = queue.pop(0)
         if mbid in artists:
             continue
-        a = lookup(mbid)
-        raw[mbid] = a
-        ov = overrides.get(mbid, {})
-        kind = (a.get("type") or "other").lower()
-        artists[mbid] = {
-            "id": mbid, "mbid": mbid, "mb_name": a["name"],
-            "name": ov.get("name") or _english_name(a),
-            "kind": _kind(a),
-            "youtube_channel_id": ov.get("youtube_channel_id") or _youtube_channel(a),
-        }
-        print(f"  [{depth}] {artists[mbid]['name']} ({kind})")
-        if depth >= config.MAX_DEPTH:
-            continue
-        for r in a.get("relations") or []:
-            other = r.get("artist")
-            if not other:
+        old = known.get(mbid)
+        try:
+            a = lookup(mbid)
+            kind = _kind(a)
+            found = {"id": mbid, "mbid": mbid, "mb_name": a["name"], "kind": kind,
+                     "name": overrides.get(mbid, {}).get("name") or _english_name(a)}
+            children = _links(a, mbid, kind)
+        except Exception as e:
+            name = old["name"] if old else mbid
+            print(f"  musicbrainz: lookup failed for {name}: {describe(e)}")
+            failed.append((name, describe(e)))
+            streak += 1
+            if streak == MAX_FAILURES_IN_A_ROW:
+                raise RuntimeError(f"{streak} MusicBrainz lookups failed in a row; last error: {describe(e)}")
+            if not old:
                 continue
-            rel = None
-            if r["type"] in CHILD_RELATIONS and r["direction"] == "backward":
-                rel = CHILD_RELATIONS[r["type"]]
-            elif r["type"] == "is person" and kind == "person":
-                rel = "alias"
-            if rel:
-                links.append({"parent_id": mbid, "child_id": other["id"], "relation": rel,
-                              "ended": bool(r.get("ended"))})
-                queue.append((other["id"], depth + 1))
+            found, children = old, [l for l in known_links or [] if l["parent_id"] == mbid]
+        else:
+            streak = 0
+            raw[mbid] = a
+            try:
+                channel = overrides.get(mbid, {}).get("youtube_channel_id") or _youtube_channel(a)
+            except Exception as e:
+                channel = old and old.get("youtube_channel_id")
+                channel_failed.append((found["name"], describe(e)))
+            found["youtube_channel_id"] = channel
+        artists[mbid] = found
+        print(f"  [{depth}] {found['name']} ({found['kind']})")
+        if depth < config.MAX_DEPTH:
+            links += children
+            queue += [(l["child_id"], depth + 1) for l in children]
+    if failed and not raw:
+        raise RuntimeError(f"every MusicBrainz lookup failed; first error: {failed[0][1]}")
+    if failed:
+        warnings.append(f"lookup failed for {len(failed)} artists, kept any earlier data "
+                        f"({', '.join(n for n, _ in failed[:10])}); first error: {failed[0][1]}")
+    if channel_failed:
+        warnings.append(f"YouTube channel lookup failed for {len(channel_failed)} artists, kept any earlier channel "
+                        f"({', '.join(n for n, _ in channel_failed[:10])}); first error: {channel_failed[0][1]}")
     if any(m not in artists for m, _ in queue):
         warnings.append(f"artist limit of {config.MAX_ARTISTS} reached; some artists were left out")
     return artists, links, raw
@@ -136,15 +169,4 @@ def to_event(rg: dict, artist_id: str) -> dict:
 
 
 def fetch(artists: list[dict], since) -> list[dict]:
-    rows, failed = [], []
-    for a in artists:
-        try:
-            rows += [to_event(rg, a["id"]) for rg in release_groups(a["id"])]
-        except Exception as e:
-            failed.append(a["name"])
-            print(f"  musicbrainz: skipped {a['name']}: {type(e).__name__}")
-    if failed and len(failed) > len(artists) / 2:
-        raise RuntimeError(f"MusicBrainz unavailable: {len(failed)}/{len(artists)} artists failed")
-    if failed:
-        warnings.append(f"partial: release groups skipped for {len(failed)} artists ({', '.join(failed[:10])})")
-    return rows
+    return each(artists, lambda a: [to_event(rg, a["id"]) for rg in release_groups(a["id"])], warnings)

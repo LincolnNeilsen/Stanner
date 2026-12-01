@@ -29,7 +29,10 @@ def main():
         if unknown:
             p.error(f"unknown sources {unknown}; choose from {sorted(SOURCES)}")
         results = [run_source(name, dry_run=a.dry_run, full=a.full) for name in a.sources]
-        sys.exit(0 if all(results) else 1)
+        problems = [name for name, ok in zip(a.sources, results) if not ok]
+        if problems:
+            print(f"finished with problems in: {', '.join(problems)}", file=sys.stderr)
+        sys.exit(1 if problems else 0)
     elif a.cmd == "purge":
         from .db import purge
 

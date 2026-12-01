@@ -27,6 +27,21 @@ docker compose down                                           # add -v to also e
 ```
 Nothing schedules ingest locally; run it when you want fresh data.
 
+## When ingest fails
+One failing artist or source does not stop the rest. Each source run ends as:
+
+| Status | Meaning |
+|---|---|
+| `ok` | Everything succeeded |
+| `partial` | Some calls failed or a limit was hit; what succeeded is stored |
+| `error` | The source stored nothing, or storing failed |
+
+- The reason is printed, saved in `ingest_runs.error` and shown under Pipeline status on the dashboard. The command exits with code 1 for `partial` or `error`.
+- Only `ok` runs advance the watermark, so the next run fetches missed items again.
+- A source stops trying after 5 failures in a row.
+- If a MusicBrainz or YouTube lookup fails while listing artists, earlier data for that artist is kept.
+- An API key left as its `your-...` placeholder counts as not set.
+
 ## Copy the history from BigQuery
 Set `GCP_PROJECT` in `.env`, log in once (PowerShell shown; in Command Prompt use `%APPDATA%`), then copy. Safe to re-run.
 ```powershell
@@ -41,6 +56,8 @@ Ingest covers the artists in `config/follows.toml` plus everything any account f
 ```powershell
 docker compose run --rm app python -m stanner run musicbrainz youtube setlistfm
 ```
+
+**Upcoming concerts** lists shows from today onward, filtered by text, artist and country. **Upcoming releases** lists dated releases from today onward and official teasers from the last 30 days.
 
 Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts, upcoming events, and pipeline status.
 
