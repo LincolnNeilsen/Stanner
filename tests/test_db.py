@@ -209,6 +209,21 @@ class Database(TestDatabase):
         self.assertEqual([r["email"] for r in db.query("SELECT email FROM users")], ["staying@example.com"])
         self.assertEqual(db.query("SELECT COUNT(*) AS n FROM user_follows")[0]["n"], 1)
 
+    def test_artists_can_be_removed_from_the_account_page(self):
+        client, other = web.app.test_client(), web.app.test_client()
+        register(client, "mine@example.com")
+        register(other, "theirs@example.com")
+        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
+                    SELECT id, %(m)s, '<b>Group</b>', 'group' FROM users RETURNING mbid""", {"m": GROUP})
+        page = client.get("/account").get_data(as_text=True)
+        self.assertIn("&lt;b&gt;Group&lt;/b&gt;", page)
+        token = client.get("/api/me").get_json()["csrf"]
+        self.assertEqual(client.post("/account/unfollow", data={"mbid": GROUP}).status_code, 400)
+        self.assertEqual(client.post("/account/unfollow", data={"mbid": GROUP, "csrf": token}).status_code, 302)
+        self.assertIn("Artists you follow (0)", client.get("/account").get_data(as_text=True))
+        left = db.query("SELECT u.email FROM user_follows f JOIN users u ON u.id = f.user_id")
+        self.assertEqual([r["email"] for r in left], ["theirs@example.com"])
+
     def test_home_location_and_calendar(self):
         client = web.app.test_client()
         self.assertEqual(client.get("/calendar.ics").status_code, 302)

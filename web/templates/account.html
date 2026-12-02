@@ -7,6 +7,24 @@
 <div class="auth">
   <h1>Your account</h1>
   <p>Signed in as {{ email }}.</p>
+  <h2>Artists you follow ({{ follows|length }})</h2>
+  {% if follows %}
+  <ul class="follows">
+    {% for artist in follows %}
+    <li>
+      <span>{{ artist.name }} <span class="hint">{{ artist.kind }}</span></span>
+      <form method="post" action="{{ url_for('auth.remove_follow') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <input type="hidden" name="mbid" value="{{ artist.mbid }}">
+        <button class="btn plain small" aria-label="Unfollow {{ artist.name }}">Unfollow</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint">You don't follow anyone yet. <a href="{{ url_for('dashboard') }}#/add">Add artists</a>.</p>
+  {% endif %}
+
   <h2>Delete account</h2>
   <p class="hint">This removes your email, password hash, followed artists and saved location. It cannot be undone.</p>
   {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}

@@ -96,13 +96,25 @@ def _recent_failures(key: tuple) -> list[float]:
 
 
 def _account_page(error: str | None = None, status: int = 200):
-    return render_template("account.html", error=error, email=current_user()["email"]), status
+    user = current_user()
+    follows = db.query("SELECT mbid, name, kind FROM user_follows WHERE user_id = %(u)s ORDER BY lower(name), mbid",
+                       {"u": user["id"]})
+    return render_template("account.html", error=error, email=user["email"], follows=follows), status
 
 
 @bp.get("/account")
 @login_required
 def account():
     return _account_page()
+
+
+@bp.post("/account/unfollow")
+@login_required
+def remove_follow():
+    check_csrf()
+    db.query("DELETE FROM user_follows WHERE user_id = %(u)s AND mbid = %(m)s RETURNING mbid",
+             {"u": current_user()["id"], "m": request.form.get("mbid", "")[:36]})
+    return redirect(url_for("auth.account"))
 
 
 @bp.post("/account/delete")
