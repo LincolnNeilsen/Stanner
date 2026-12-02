@@ -10,14 +10,14 @@
   --line: #e2e0db; --accent: #3d5afe; --accent-soft: #e8ecff;
   --release: #2e7d32; --video: #c62828; --announcement: #8e24aa; --appearance: #ef6c00;
   --concert: #00838f;
-  --ok: #2e7d32; --err: #c62828;
+  --err: #c62828;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #141413; --panel: #1d1d1b; --panel-2: #262624; --text: #ecebe6; --muted: #9b9a94;
     --line: #33332f; --accent: #8c9eff; --accent-soft: #262b45;
     --release: #81c784; --video: #ef9a9a; --announcement: #ce93d8; --appearance: #ffb74d;
-    --concert: #4dd0e1; --ok: #81c784; --err: #ef9a9a;
+    --concert: #4dd0e1; --err: #ef9a9a;
   }
 }
 * { box-sizing: border-box; }
@@ -49,7 +49,6 @@ aside { background: var(--panel); border-right: 1px solid var(--line); display: 
 .btn-link { display: inline-block; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 12px; }
 .month { margin: 22px 0 8px; font-size: 15px; }
 .toolbar select { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); max-width: 220px; }
-.problem { font-size: 12px; overflow-wrap: anywhere; margin: 8px 0 0; }
 .account span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
 .search { padding: 0 12px 10px; }
 .home-btn { display: block; margin: 0 12px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); font-weight: 600; }
@@ -136,7 +135,7 @@ table { width: 100%; border-collapse: collapse; background: var(--panel); border
 th, td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); }
 th { color: var(--muted); font-weight: 600; border-top: 0; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.ok { color: var(--ok); } .err { color: var(--err); }
+.err { color: var(--err); }
 .menu-btn { display: none; }
 @media (max-width: 800px) {
   body { height: auto; min-height: 100vh; }
@@ -166,7 +165,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     <label class="toggle sort"><input type="checkbox" id="by-genre"> Sort by genre</label>
     <div class="tree" id="tree"><div class="loading">Loading artists…</div></div>
     <form class="account" method="post" action="/logout">
-      <span id="who"></span><a href="/profile" title="Preferences and followed artists">Profile</a><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
+      <span id="who"></span><a href="/profile" title="Preferences and followed artists">Profile</a><a href="/admin" id="admin" hidden>Admin</a><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
     </form>
   </aside>
   <main><div class="wrap" id="view"><div class="loading">Loading…</div></div>
@@ -552,28 +551,9 @@ async function renderHome() {
     <h1>Everything you follow</h1>
     <div class="sub">${fmt(G.seeds.length)} followed artists → ${fmt(all.length)} including members and sub-units · ${fmt(totalOf(all))} events</div>
     <div class="tiles">${TYPES.map(t => `<div class="tile" data-k="${t}"><div class="v">${fmt(counts[t])}</div><div class="l">${LABEL[t]}</div></div>`).join("")}</div>
-    <h2>Pipeline status</h2><div id="status"><div class="loading">Loading…</div></div>
     <h2>Latest</h2><div id="feed"></div>`;
   const bar = filterBar($("#feed"), counts, (state, el) => eventList(el, toQuery(state, []), true));
   document.querySelectorAll(".tiles .tile").forEach(el => el.onclick = () => bar.setTab(el.dataset.k));
-  loadStatus($("#status"));
-}
-
-async function loadStatus(statusEl) {
-  statusEl.innerHTML = `<div class="loading">Loading…</div>`;
-  try {
-    const s = await api("/api/status");
-    if (!statusEl.isConnected) return;
-    statusEl.innerHTML = `<table><tr><th>Source</th><th>Last run</th><th>Status</th><th class="num">New last run</th><th class="num">Errors 24h</th><th class="num">Total rows</th></tr>
-      ${s.sources.map(r => `<tr><td>${esc(SOURCES[r.source] || r.source)}</td><td>${ago(r.last_finished)}</td>
-        <td class="${r.last_status === "ok" ? "ok" : "err"}" title="${esc(r.last_error || "")}">${esc(r.last_status)}</td>
-        <td class="num">${fmt(r.last_new)}</td><td class="num ${r.errors_24h ? "err" : ""}">${fmt(r.errors_24h)}</td><td class="num">${fmt(r.total)}</td></tr>`).join("")}</table>
-      ${s.sources.filter(r => r.last_status !== "ok").map(r => `<p class="err problem" role="alert">${esc(SOURCES[r.source] || r.source)}: ${esc(r.last_error || r.last_status)}</p>`).join("")}`;
-  } catch (err) {
-    if (!statusEl.isConnected) return;
-    statusEl.innerHTML = "";
-    failed(statusEl, err, () => loadStatus(statusEl));
-  }
 }
 
 const monthOf = e => {
@@ -851,7 +831,7 @@ $("main").addEventListener("click", e => {
   $("#collapse").focus();
 });
 let UNITS = "km";
-const showMe = () => me.then(m => { UNITS = m.units; $("#who").textContent = m.email; $("#who").title = m.email; $("#csrf").value = m.csrf; });
+const showMe = () => me.then(m => { UNITS = m.units; $("#who").textContent = m.email; $("#who").title = m.email; $("#csrf").value = m.csrf; $("#admin").hidden = !m.admin; });
 showMe().catch(() => {});
 
 async function boot() {

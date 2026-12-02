@@ -228,14 +228,12 @@ test("search explains empty, slow and failed results", async t => {
   assert.match(p.text("#results"), /No artists found/);
 });
 
-test("the home page shows totals, status and the feed", async t => {
-  const sources = [
-    { source: "youtube", last_status: "ok", last_finished: future(-1), last_new: 1, errors_24h: 0, total: 5 },
-    { source: "custom", last_status: "error", last_error: "quota", last_finished: null, errors_24h: 2 },
-    { source: "jambase", last_status: "partial" },
-  ];
-  const p = await start(t, { routes: { "/api/status": () => ({ sources }), "/api/events": () => [event("1")] } });
-  assert.match(p.text("#status"), /YouTube.*custom: quota.*JamBase: partial/);
+test("the home page shows totals and the feed, without pipeline status", async t => {
+  const p = await start(t, { routes: { "/api/events": () => [event("1")] } });
+  assert.equal(p.$("#status"), null);
+  assert.equal(p.sent("/api/status").length, 0);
+  assert.doesNotMatch(p.text("#view"), /Pipeline status/);
+  assert.equal(p.$("#admin").hidden, true);
   assert.match(p.text("#feed"), /Show 1/);
   await p.click('.tiles .tile[data-k="video"]');
   assert.equal(p.sent("/api/events").at(-1).body.type, "video");
@@ -248,18 +246,17 @@ test("the home page shows totals, status and the feed", async t => {
   assert.equal(p.sent("/api/events").at(-1).body.q, "tour");
 });
 
-test("status can be retried after a failure", async t => {
-  const p = await start(t, { routes: { "/api/status": fail(500) } });
-  assert.match(p.text("#status"), /error 500/);
-  p.routes["/api/status"] = () => ({ sources: [] });
-  await p.click("#status button");
-  assert.ok(p.$("#status table"));
+test("only an admin gets a link to the admin page", async t => {
+  const me = () => ({ email: "me@example.com", csrf: "token", home: false, units: "km", order: "date", admin: true });
+  const p = await start(t, { routes: { "/api/me": me } });
+  assert.equal(p.$("#admin").hidden, false);
+  assert.equal(p.$("#admin").getAttribute("href"), "/admin");
 });
 
 test("answers that arrive after leaving the page are ignored", async t => {
   const waiting = [];
   const later = () => new Promise(done => waiting.push(done));
-  const p = await start(t, { routes: { "/api/status": later, "/api/upcoming": later } });
+  const p = await start(t, { routes: { "/api/upcoming": later } });
   await p.go("#/tours");
   await p.go("#/groups");
   waiting.splice(0).forEach(done => done({ sources: [], concerts: [] }));

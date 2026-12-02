@@ -100,12 +100,13 @@ Each phase ends with a check. Don't start the next until it passes.
 - [x] `users`, `user_follows`; artist search (MusicBrainz) and follow / unfollow.
 - [x] Landing page, register, log in, log out (email and password in Postgres, `web/auth.py`), replaceable by Cognito.
 - [x] Privacy policy and account deletion before public sign-up.
-- [ ] Limit pipeline status and error text to an admin account.
+- [x] Limit pipeline status and error text to an admin account (`/admin`).
 - [x] Pipeline follows the union of `follows.toml` and `user_follows`. New follows fill in on the next ingest run. Cap follows per user.
 - [x] Per-user feed and upcoming concerts.
 - [x] Dashboard pages for upcoming concerts and upcoming releases.
 - [x] Best concert: rank by distance (home location on the user), date, price; missing price stays neutral.
 - [x] `.ics` download per show.
+- [ ] After everything is set up: create the admin account and grant it with `python -m stanner admin <email>`, then check that no other account can open `/admin`.
 - [ ] Conflict flag only if time allows (needs the user's calendar uploaded or linked).
 
 **Check:** a second user sees only their own follows; the `.ics` opens in a calendar.
@@ -121,6 +122,7 @@ Each phase ends with a check. Don't start the next until it passes.
 - [ ] Secret values set with the AWS CLI, not in `.tf` or `.tfvars`. Generate a real database password; the one in `compose.yaml` is local only.
 - [ ] `.gitignore`: `.terraform/`, `*.tfstate*`, `*.tfvars`. Commit the lock file.
 - [ ] Copy local Postgres to the server.
+- [ ] Create the admin account on the server and confirm `/admin` is locked to it. Keep that access when Cognito replaces the local login.
 - [ ] Nightly backup to S3 with expiry of old copies, its own healthcheck, and one practiced restore.
 - [ ] Serve the app with a production server (gunicorn), not Flask's built-in one; restart containers on reboot.
 - [ ] Turn on automatic OS security updates.

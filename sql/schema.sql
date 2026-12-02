@@ -64,6 +64,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS units text NOT NULL DEFAULT 'km' CHEC
 ALTER TABLE users ADD COLUMN IF NOT EXISTS concert_order text NOT NULL DEFAULT 'date'
   CHECK (concert_order IN ('date', 'best'));
 ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS user_follows (
   user_id bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE,

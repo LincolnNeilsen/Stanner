@@ -59,10 +59,9 @@ async function start(t, options = {}) {
   const calls = [];
   const state = { graph: options.graph || graph() };
   const routes = {
-    "/api/me": () => ({ email: "me@example.com", csrf: "token", home: false, units: "km", order: "date" }),
+    "/api/me": () => ({ email: "me@example.com", csrf: "token", home: false, units: "km", order: "date", admin: false }),
     "/api/graph": () => state.graph,
     "/api/events": () => [],
-    "/api/status": () => ({ sources: [], runs: [], growth: [] }),
     "/api/upcoming": () => ({ concerts: [], releases: [], teasers: [] }),
     ...options.routes,
   };

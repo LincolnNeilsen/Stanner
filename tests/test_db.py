@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT / "web"))
 
 import app as web
 import auth
-from stanner import artists, config, db, pipeline
+from stanner import __main__ as cli, artists, config, db, log, pipeline
 from stanner.sources import event, musicbrainz, youtube
 from tests_support import TestDatabase
 
@@ -104,9 +104,6 @@ class Database(TestDatabase):
         self.assertEqual(search(q="100% world"), ["v1"])
         self.assertEqual(search(ids=["g"], upcoming=True), ["t1"])
         self.assertEqual(search(type="video", source="youtube", ids=["m"]), ["v1"])
-        status = client.get("/api/status")
-        self.assertEqual(status.status_code, 200)
-        self.assertEqual(status.get_json()["sources"][0]["last_status"], "ok")
         for view in ("events_enriched", "upcoming_concerts", "feed_last_7d", "monthly_release_counts",
                      "monthly_vs_10yr", "daily_growth"):
             db.query(f"SELECT * FROM {view}")
@@ -454,6 +451,39 @@ class Database(TestDatabase):
         with self.assertRaises(psycopg.errors.ForeignKeyViolation):
             db.query("INSERT INTO user_follows (user_id, mbid) SELECT id, 'unknown' FROM users RETURNING mbid")
 
+    def test_only_an_admin_sees_pipeline_status(self):
+        now = db.now()
+        db.record_run(run_id="r1", source="youtube", mode="live", started_at=now, finished_at=now,
+                      status="error", rows_fetched=0, rows_new=0, watermark=None, error="quota <b>gone</b>")
+        boss, other = web.app.test_client(), web.app.test_client()
+        register(boss, "boss@example.com")
+        register(other, "member@example.com")
+        self.assertEqual(web.app.test_client().get("/admin").headers["Location"], "/login")
+        for who in (boss, other):
+            self.assertEqual(who.get("/admin").status_code, 404)
+            self.assertEqual(who.get("/api/status").status_code, 404)
+            self.assertFalse(who.get("/api/me").get_json()["admin"])
+
+        def command(*args):
+            with mock.patch.object(sys, "argv", ["stanner", "admin", *args]), mock.patch.object(log, "setup"):
+                cli.main()
+
+        command(" BOSS@Example.com ")
+        self.assertTrue(boss.get("/api/me").get_json()["admin"])
+        page = boss.get("/admin")
+        self.assertEqual(page.status_code, 200)
+        text = page.get_data(as_text=True)
+        self.assertIn("YouTube", text)
+        self.assertIn("quota &lt;b&gt;gone&lt;/b&gt;", text)
+        self.assertNotIn("<b>gone</b>", text)
+        self.assertEqual(other.get("/admin").status_code, 404)
+
+        command("boss@example.com", "--remove")
+        self.assertEqual(boss.get("/admin").status_code, 404)
+        with self.assertRaises(SystemExit) as stopped:
+            command("nobody@example.com")
+        self.assertIn("No account", str(stopped.exception))
+
     def test_home_location_and_calendar(self):
         client = web.app.test_client()
         self.assertEqual(client.get("/calendar.ics").status_code, 302)
@@ -539,7 +569,7 @@ class Database(TestDatabase):
         client = web.app.test_client()
         self.assertIn(b"Create an account", client.get("/").data)
         self.assertEqual(client.get("/app").headers["Location"], "/login")
-        for path, method in (("/api/graph", "get"), ("/api/status", "get"), ("/api/me", "get"), ("/api/events", "post")):
+        for path, method in (("/api/graph", "get"), ("/api/me", "get"), ("/api/events", "post")):
             self.assertEqual(getattr(client, method)(path).status_code, 401, path)
 
         client.get("/register")

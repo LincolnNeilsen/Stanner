@@ -50,7 +50,7 @@ One failing artist or source does not stop the rest. Each source run ends as:
 | `partial` | Some calls failed or a limit was hit; what succeeded is stored |
 | `error` | The source stored nothing, or storing failed |
 
-- The reason is printed, saved in `ingest_runs.error` and shown under Pipeline status on the dashboard. The command exits with code 1 for `partial` or `error`.
+- The reason is printed, saved in `ingest_runs.error` and shown on the admin page (`/admin`). The command exits with code 1 for `partial` or `error`.
 - Only `ok` runs advance the watermark, so the next run fetches missed items again.
 - A source stops trying after 5 failures in a row.
 - If a MusicBrainz or YouTube lookup fails while listing artists, earlier data for that artist is kept.
@@ -98,6 +98,12 @@ The **«** button hides the sidebar on wide screens; the **☰ Artists** button 
 
 **Profile** (bottom of the sidebar, `/profile`) sets distance units (kilometers or miles) and the default concert sort, removes the saved location, lists followed artists with an **Unfollow** button for each, changes the password (which logs out other devices) and deletes the account after a password check. The privacy policy is at `/privacy`.
 
+## Admin account
+`/admin` shows pipeline status, recent ingest runs and their error text. Everyone else gets "not found", and admins see an **Admin** link at the bottom of the sidebar. No account is an admin until you make it one: register it in the web app, then run this with its email (`--remove` takes access away):
+```powershell
+docker compose run --rm app python -m stanner admin you@example.com
+```
+
 ## YouTube 30-day refresh
 YouTube's terms require stored API data to be refreshed or deleted within 30 days. Run this at least weekly:
 ```powershell
@@ -105,7 +111,7 @@ docker compose run --rm app python -m stanner refresh-youtube
 ```
 It looks up every stored video older than 20 days (1 quota unit per 50 videos), updates it, and deletes those YouTube no longer returns. If it fails, nothing else is deleted; it reports how many rows are over 30 days old. It does not cover the BigQuery copy on `main`.
 
-Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts, upcoming events, and pipeline status.
+Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts and upcoming events.
 
 ## Roadmap
 Plan, data source terms and limits: [`ROADMAP.md`](ROADMAP.md).

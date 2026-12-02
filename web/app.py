@@ -14,7 +14,7 @@ from flask import Flask, Response, abort, jsonify, redirect, render_template, re
 from flask.signals import got_request_exception
 
 import auth
-from auth import login_required
+from auth import admin_required, login_required
 from stanner import concerts, db, log as logs
 from stanner.sources import musicbrainz
 
@@ -180,7 +180,7 @@ def dashboard():
 def me():
     user = auth.current_user()
     return jsonify(email=user["email"], csrf=auth.csrf_token(), home=user["home_lat"] is not None,
-                   units=user["units"], order=user["concert_order"])
+                   units=user["units"], order=user["concert_order"], admin=user["is_admin"])
 
 
 @app.get("/api/graph")
@@ -416,26 +416,14 @@ def events():
     return jsonify(rows)
 
 
-@app.get("/api/status")
-@login_required
-def status():
-    def load():
-        return {
-            "sources": run("""
-                SELECT s.source, s.last_ok, s.last_status, s.last_finished, s.last_new,
-                       s.last_note AS last_error, s.errors_24h, c.n AS total, c.last_ingested
-                FROM ingest_status s
-                LEFT JOIN (SELECT source, COUNT(*) AS n, MAX(ingested_at) AS last_ingested
-                           FROM events GROUP BY source) c USING (source)
-                ORDER BY s.source"""),
-            "runs": run("""
-                SELECT source, mode, started_at, finished_at, status, rows_fetched, rows_new, error
-                FROM ingest_runs ORDER BY started_at DESC LIMIT 25"""),
-            "growth": run("""
-                SELECT day, source, rows_ingested FROM daily_growth
-                WHERE day >= CURRENT_DATE - 14 ORDER BY day"""),
-        }
-    return jsonify(cached("status", 60, load))
+@app.get("/admin")
+@admin_required
+def admin():
+    return render_template(
+        "admin.html",
+        sources=db.query("SELECT * FROM ingest_status ORDER BY source"),
+        runs=db.query("""SELECT source, mode, started_at, status, rows_fetched, rows_new, error
+                         FROM ingest_runs ORDER BY started_at DESC LIMIT 25"""))
 
 
 if __name__ == "__main__":

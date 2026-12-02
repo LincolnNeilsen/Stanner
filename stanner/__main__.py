@@ -16,6 +16,9 @@ def main():
     pg.add_argument("sources", nargs="+")
     pg.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
     sub.add_parser("refresh-youtube", help="refresh stored YouTube data older than 20 days and delete videos that are gone")
+    ad = sub.add_parser("admin", help="give an existing account access to /admin")
+    ad.add_argument("email")
+    ad.add_argument("--remove", action="store_true", help="take the access away")
     s = sub.add_parser("seed")
     s.add_argument("step", choices=["fetch", "load"])
     s.add_argument("--sources", nargs="+", default=["musicbrainz", "youtube", "setlistfm"])
@@ -47,6 +50,12 @@ def main():
         if not a.yes and input(f"Delete ALL events from {a.sources}? [y/N] ").strip().lower() != "y":
             sys.exit("aborted")
         print(f"removed {purge(a.sources)} rows")
+    elif a.cmd == "admin":
+        from .db import set_admin
+
+        if not set_admin(a.email, not a.remove):
+            sys.exit("No account with that email. Register it in the web app first.")
+        print("admin access removed" if a.remove else "admin access granted")
     elif a.cmd == "seed":
         from . import seed
 

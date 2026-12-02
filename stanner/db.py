@@ -101,6 +101,11 @@ def delete_events(source: str, ids: list[str]) -> int:
                          [source, ids]).rowcount
 
 
+def set_admin(email: str, value: bool) -> bool:
+    return bool(query("UPDATE users SET is_admin = %(v)s WHERE email = %(e)s RETURNING id",
+                      {"v": value, "e": email.strip().lower()}))
+
+
 def last_watermark(source: str) -> datetime | None:
     rows = query("SELECT MAX(watermark) AS w FROM ingest_runs WHERE source = %(s)s AND status = 'ok'",
                  {"s": source})

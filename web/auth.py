@@ -50,7 +50,7 @@ def init_app(app):
 def current_user() -> dict | None:
     if "user" not in g:
         uid = session.get("uid")
-        rows = db.query("""SELECT id, email, home_lat, home_lon, units, concert_order FROM users
+        rows = db.query("""SELECT id, email, home_lat, home_lon, units, concert_order, is_admin FROM users
                            WHERE id = %(id)s AND session_version = %(v)s""",
                         {"id": uid, "v": session.get("version", 0)}) if uid else []
         g.user = rows[0] if rows else None
@@ -67,6 +67,16 @@ def login_required(view):
         return view(*args, **kwargs)
 
     return wrapped
+
+
+def admin_required(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not current_user()["is_admin"]:
+            abort(404)
+        return view(*args, **kwargs)
+
+    return login_required(wrapped)
 
 
 def csrf_token() -> str:
