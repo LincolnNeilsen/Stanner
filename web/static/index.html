@@ -79,6 +79,7 @@ input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--lin
 .star { flex: none; border: 0; background: none; padding: 0 3px; line-height: 1; font-size: 14px; color: var(--muted); cursor: pointer; }
 .star[aria-pressed="true"] { color: #f2b01e; }
 h1 .star { font-size: 24px; vertical-align: 2px; }
+.node .star, .node .star-gap { flex: none; width: 20px; text-align: center; }
 .palette { position: sticky; top: 0; z-index: 5; max-height: 40vh; overflow-y: auto; box-shadow: 0 6px 12px -8px rgba(0,0,0,.4); }
 .palette .chip { font: inherit; font-size: 13px; }
 .palette .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -295,13 +296,15 @@ document.addEventListener("click", async e => {
   button.disabled = false;
 });
 
+const starSlot = id => star(id) || `<span class="star-gap"></span>`;
+
 function nodeHtml(id, rel) {
   const a = A(id), kids = [...new Set(a.children.map(c => c.id))];
   const open = expanded.has(id);
   const ended = rel && rel.ended;
   let h = `<div class="node${current === id ? " active" : ""}${ended ? " ended" : ""}" data-id="${id}"${G.seeds.includes(id) ? ` draggable="true" data-drag="${id}"` : ""}>
     <span class="caret" data-toggle="${kids.length ? id : ""}">${kids.length ? (open ? "▾" : "▸") : ""}</span>
-    <span class="nm" title="${esc(a.mb_name)}">${esc(a.name)}</span>${star(id)}<span class="ct">${fmt(totalOf(kids.length ? descendants(id) : [id]))}</span></div>`;
+    <span class="nm" title="${esc(a.mb_name)}">${esc(a.name)}</span><span class="ct">${fmt(totalOf(kids.length ? descendants(id) : [id]))}</span>${starSlot(id)}</div>`;
   if (open && kids.length) {
     const sorted = a.children.filter((c, i, arr) => arr.findIndex(x => x.id === c.id) === i)
       .sort((x, y) => (x.ended - y.ended) || (A(y.id).kind === "group") - (A(x.id).kind === "group") || byName(x.id, y.id));
@@ -317,7 +320,7 @@ function renderTree() {
       .sort((a, b) => b.total - a.total).slice(0, 60);
     el.innerHTML = hits.length ? hits.map(a => {
       const p = a.parents[0] ? `<span class="hint"> · ${esc(A(a.parents[0].id).name)}</span>` : "";
-      return `<div class="node${current === a.id ? " active" : ""}" data-id="${a.id}"><span class="caret"></span><span class="nm">${esc(a.name)}${p}</span>${star(a.id)}<span class="ct">${fmt(a.total)}</span></div>`;
+      return `<div class="node${current === a.id ? " active" : ""}" data-id="${a.id}"><span class="caret"></span><span class="nm">${esc(a.name)}${p}</span><span class="ct">${fmt(a.total)}</span>${starSlot(a.id)}</div>`;
     }).join("") : `<div class="empty">No match</div>`;
     return;
   }
