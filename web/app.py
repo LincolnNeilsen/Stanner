@@ -10,8 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import requests
-from flask import (Flask, Response, abort, jsonify, redirect, render_template, request,
-                   send_from_directory, url_for)
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, url_for
 from flask.signals import got_request_exception
 
 import auth
@@ -168,7 +167,8 @@ def landing():
 @app.get("/app")
 @login_required
 def dashboard():
-    return send_from_directory(STATIC, "index.html")
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    return page.replace('<footer class="site-footer"></footer>', render_template("_footer.html"))
 
 
 @app.get("/api/me")

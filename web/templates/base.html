@@ -22,7 +22,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .brand { font-weight: 700; font-size: 20px; color: var(--text); text-decoration: none; }
 nav { display: flex; gap: 10px; align-items: center; }
 main { flex: 1; }
-footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+footer { display: flex; gap: 6px 18px; flex-wrap: wrap; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
 .btn { display: inline-block; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; border-radius: 8px;
   border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); padding: 9px 18px; }
 .btn.plain { background: transparent; color: var(--text); border-color: var(--line); }
@@ -66,11 +66,6 @@ select { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; font:
   <nav>{% block nav %}{% endblock %}</nav>
 </header>
 <main>{% block content %}{% endblock %}</main>
-<footer>
-  Data from <a href="https://musicbrainz.org">MusicBrainz</a>, <a href="https://www.youtube.com">YouTube</a>
-  (<a href="https://www.youtube.com/t/terms">Terms of Service</a>), <a href="https://www.setlist.fm">setlist.fm</a> and
-  <a href="https://www.jambase.com" rel="nofollow">JamBase</a>.
-  <a href="{{ url_for('privacy') }}">Privacy policy</a>.
-</footer>
+{% include "_footer.html" %}
 </body>
 </html>

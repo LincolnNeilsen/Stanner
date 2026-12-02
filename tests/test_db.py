@@ -298,6 +298,17 @@ class Database(TestDatabase):
         self.assertEqual(fresh.post("/login", data=form).status_code, 302)
         self.assertEqual(fresh.get("/api/me").status_code, 200)
 
+    def test_every_page_has_the_same_footer(self):
+        client = web.app.test_client()
+        public = [client.get(path).get_data(as_text=True) for path in ("/", "/login", "/register", "/privacy")]
+        register(client, "footer@example.com")
+        for page in public + [client.get(path).get_data(as_text=True) for path in ("/app", "/profile")]:
+            self.assertEqual(page.count('<footer class="site-footer">'), 1)
+            self.assertNotIn('<footer class="site-footer"></footer>', page)
+            for text in ("Concert data by JamBase", 'rel="nofollow noopener"', "YouTube Terms of Service",
+                         'href="/privacy"'):
+                self.assertIn(text, page)
+
     def test_home_location_and_calendar(self):
         client = web.app.test_client()
         self.assertEqual(client.get("/calendar.ics").status_code, 302)

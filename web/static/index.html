@@ -21,11 +21,18 @@
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text);
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
-.layout { display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+.layout { display: grid; grid-template-columns: 300px 1fr; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
+.site-footer { display: flex; gap: 4px 18px; flex-wrap: wrap; justify-content: center; padding: 8px 16px; font-size: 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); }
+.collapse { font-size: 13px; font-weight: 400; padding: 3px 9px; }
+@media (min-width: 801px) {
+  .layout.collapsed { grid-template-columns: 1fr; }
+  .layout.collapsed aside { display: none; }
+  .layout.collapsed .menu-btn { display: inline-block; margin-bottom: 12px; }
+}
 aside { background: var(--panel); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .brand { padding: 16px 16px 8px; font-weight: 700; font-size: 18px; display: flex; justify-content: space-between; align-items: center; }
 .brand a { color: var(--text); }
@@ -34,7 +41,6 @@ aside { background: var(--panel); border-right: 1px solid var(--line); display: 
 .results li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .results .meta { font-size: 13px; color: var(--muted); }
 .add input { width: 100%; max-width: 420px; padding: 8px 10px; font: inherit; }
-.credit { padding: 0 24px 24px; font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
 .tour { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
 .tour summary { padding: 12px 14px; cursor: pointer; }
 .tour summary strong { margin-right: 8px; }
@@ -123,7 +129,8 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ok { color: var(--ok); } .err { color: var(--err); }
 .menu-btn { display: none; }
 @media (max-width: 800px) {
-  .layout { grid-template-columns: 1fr; height: auto; }
+  body { height: auto; min-height: 100vh; }
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto; }
   aside { position: fixed; inset: 0 25% 0 0; z-index: 10; transform: translateX(-100%); transition: transform .2s; box-shadow: 0 0 30px rgba(0,0,0,.3); }
   aside.open { transform: none; }
   main { overflow: visible; }
@@ -138,7 +145,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 <body>
 <div class="layout">
   <aside id="side">
-    <div class="brand"><a href="#/">Stanner</a></div>
+    <div class="brand"><a href="#/">Stanner</a><button type="button" class="collapse" id="collapse" aria-controls="side" aria-label="Hide sidebar" title="Hide sidebar">«</button></div>
     <a class="home-btn" id="home" href="#/">⌂ All artists dashboard</a>
     <a class="home-btn" href="#/concerts">Upcoming concerts</a>
     <a class="home-btn" href="#/tours">Tours</a>
@@ -152,9 +159,9 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
       <span id="who"></span><a href="/profile" title="Preferences and followed artists">Profile</a><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
     </form>
   </aside>
-  <main><div class="wrap" id="view"><div class="loading">Loading…</div></div>
-    <footer class="credit"><a href="https://www.jambase.com" target="_blank" rel="nofollow noopener">Concert data by JamBase</a><a href="/privacy">Privacy</a><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a></footer></main>
+  <main><div class="wrap" id="view"><div class="loading">Loading…</div></div></main>
 </div>
+<footer class="site-footer"></footer>
 <script>
 const TYPES = ["release", "announcement", "video", "concert"];
 const LABEL = { release: "Releases", video: "Videos", announcement: "Announcements", concert: "Concerts" };
@@ -711,6 +718,23 @@ function route() {
   $("main").scrollTop = 0; window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
+const narrow = matchMedia("(max-width: 800px)");
+function setCollapsed(hidden) {
+  $(".layout").classList.toggle("collapsed", hidden);
+  try { localStorage.setItem("sidebarHidden", hidden ? "1" : "0"); } catch (_) {}
+}
+try { if (localStorage.getItem("sidebarHidden") === "1") $(".layout").classList.add("collapsed"); } catch (_) {}
+$("#collapse").onclick = () => {
+  if (narrow.matches) return $("#side").classList.remove("open");
+  setCollapsed(true);
+  $(".menu-btn")?.focus();
+};
+$("main").addEventListener("click", e => {
+  if (!e.target.closest(".menu-btn") || narrow.matches) return;
+  setCollapsed(false);
+  $("#side").classList.remove("open");
+  $("#collapse").focus();
+});
 let UNITS = "km";
 me.then(m => { UNITS = m.units; $("#who").textContent = m.email; $("#who").title = m.email; $("#csrf").value = m.csrf; });
 
