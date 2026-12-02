@@ -22,6 +22,7 @@ from stanner.sources import musicbrainz
 STATIC = Path(__file__).parent / "static"
 OFFICIAL = "'musicbrainz', 'youtube', 'setlistfm', 'ticketmaster', 'jambase'"
 MAX_FOLLOWS = 50
+MAX_GROUPS, MAX_GROUP_NAME = 20, 40
 ZONES = zoneinfo.available_timezones() - {"localtime", "posixrules", "Factory"}
 WHEN = "COALESCE(e.event_time, e.published_at)"
 FROM_TODAY = f"""(CASE WHEN {WHEN} = date_trunc('day', {WHEN})
@@ -61,7 +62,7 @@ def run(sql: str, **params):
 def build_graph():
     arts = {
         a["id"]: {**a, "children": [], "parents": [], "counts": {}, "total": 0, "last": None}
-        for a in run("SELECT id, name, mb_name, kind, youtube_channel_id FROM artists")
+        for a in run("SELECT id, name, mb_name, kind, youtube_channel_id, genres FROM artists")
     }
     seen = set()
     for l in run("SELECT parent_id, child_id, relation, ended FROM artist_links"):
@@ -87,7 +88,7 @@ def build_graph():
 
 
 def my_follows() -> list[dict]:
-    return db.query("SELECT mbid, name, kind FROM user_follows WHERE user_id = %(u)s ORDER BY created_at",
+    return db.query("SELECT mbid, name, kind, genres FROM user_follows WHERE user_id = %(u)s ORDER BY created_at",
                     {"u": auth.current_user()["id"]})
 
 
@@ -102,10 +103,29 @@ def my_graph() -> dict:
             continue
         mine[aid] = arts.get(aid) or {
             "id": aid, "name": names[aid]["name"], "mb_name": names[aid]["name"], "kind": names[aid]["kind"],
-            "youtube_channel_id": None, "children": [], "parents": [], "counts": {}, "total": 0, "last": None}
+            "youtube_channel_id": None, "genres": None, "children": [], "parents": [], "counts": {}, "total": 0,
+            "last": None}
         queue += [c["id"] for c in mine[aid]["children"]]
-    return {"seeds": list(names),
-            "artists": {i: {**a, "parents": [p for p in a["parents"] if p["id"] in mine]} for i, a in mine.items()}}
+    found = {i: {**a, "parents": [p for p in a["parents"] if p["id"] in mine]} for i, a in mine.items()}
+    for mbid, follow in names.items():
+        found[mbid]["genres"] = found[mbid].get("genres") or follow["genres"] or []
+    return {"seeds": list(names), "artists": found}
+
+
+def my_groups() -> list[dict]:
+    return db.query("""SELECT g.id, g.name,
+                              COALESCE(array_agg(m.mbid) FILTER (WHERE m.mbid IS NOT NULL), '{}') AS members
+                       FROM user_groups g LEFT JOIN group_members m ON m.group_id = g.id
+                       WHERE g.user_id = %(u)s
+                       GROUP BY g.id ORDER BY lower(g.name), g.id""", {"u": auth.current_user()["id"]})
+
+
+def requested_group(q: dict) -> dict:
+    wanted = q.get("id")
+    group = next((g for g in my_groups() if type(wanted) is int and g["id"] == wanted), None)
+    if not group:
+        abort(404)
+    return group
 
 
 def viewer_today(tz) -> dict:
@@ -161,7 +181,7 @@ def me():
 @app.get("/api/graph")
 @login_required
 def graph():
-    return jsonify(my_graph())
+    return jsonify({**my_graph(), "groups": my_groups()})
 
 
 @app.get("/api/search")
@@ -188,7 +208,7 @@ def follow():
         return jsonify(ok=True)
     if len(follows) >= MAX_FOLLOWS:
         return jsonify(error=f"You can follow up to {MAX_FOLLOWS} artists."), 409
-    known = db.query("SELECT name, kind FROM artists WHERE id = %(m)s", {"m": mbid})
+    known = db.query("SELECT name, kind, genres FROM artists WHERE id = %(m)s", {"m": mbid})
     try:
         artist = known[0] if known else musicbrainz.find(mbid)
     except requests.RequestException as e:
@@ -196,9 +216,11 @@ def follow():
         return jsonify(error="MusicBrainz is busy. Try again in a moment."), 502
     if not artist:
         return jsonify(error="No such artist."), 404
-    db.query("""INSERT INTO user_follows (user_id, mbid, name, kind) VALUES (%(u)s, %(m)s, %(n)s, %(k)s)
+    db.query("""INSERT INTO user_follows (user_id, mbid, name, kind, genres)
+                VALUES (%(u)s, %(m)s, %(n)s, %(k)s, %(g)s::text[])
                 ON CONFLICT DO NOTHING RETURNING mbid""",
-             {"u": auth.current_user()["id"], "m": mbid, "n": artist["name"], "k": artist["kind"] or "other"})
+             {"u": auth.current_user()["id"], "m": mbid, "n": artist["name"], "k": artist["kind"] or "other",
+              "g": list(artist.get("genres") or [])})
     return jsonify(ok=True)
 
 
@@ -207,6 +229,50 @@ def follow():
 def unfollow():
     db.query("DELETE FROM user_follows WHERE user_id = %(u)s AND mbid = %(m)s RETURNING mbid",
              {"u": auth.current_user()["id"], "m": requested_mbid()})
+    return jsonify(ok=True)
+
+
+@app.post("/api/groups")
+@login_required
+def create_group():
+    auth.check_csrf()
+    name = json_body().get("name")
+    name = " ".join(name.split()) if isinstance(name, str) else ""
+    if not 1 <= len(name) <= MAX_GROUP_NAME or "\x00" in name:
+        return jsonify(error=f"Give the group a name of 1 to {MAX_GROUP_NAME} characters."), 400
+    if len(my_groups()) >= MAX_GROUPS:
+        return jsonify(error=f"You can have up to {MAX_GROUPS} groups."), 409
+    made = db.query("""INSERT INTO user_groups (user_id, name) VALUES (%(u)s, %(n)s)
+                       ON CONFLICT (user_id, name) DO NOTHING RETURNING id""",
+                    {"u": auth.current_user()["id"], "n": name})
+    if not made:
+        return jsonify(error="You already have a group with that name."), 409
+    return jsonify(id=made[0]["id"])
+
+
+@app.post("/api/groups/delete")
+@login_required
+def delete_group():
+    auth.check_csrf()
+    group = requested_group(json_body())
+    db.query("DELETE FROM user_groups WHERE id = %(g)s RETURNING id", {"g": group["id"]})
+    return jsonify(ok=True)
+
+
+@app.post("/api/groups/member")
+@login_required
+def set_group_member():
+    auth.check_csrf()
+    q = json_body()
+    group, mbid = requested_group(q), str(q.get("mbid"))
+    params = {"g": group["id"], "u": auth.current_user()["id"], "m": mbid}
+    if q.get("member") is False:
+        db.query("DELETE FROM group_members WHERE group_id = %(g)s AND mbid = %(m)s RETURNING mbid", params)
+    elif mbid not in {f["mbid"] for f in my_follows()}:
+        return jsonify(error="Follow the artist before adding it to a group."), 404
+    else:
+        db.query("""INSERT INTO group_members (group_id, user_id, mbid) VALUES (%(g)s, %(u)s, %(m)s)
+                    ON CONFLICT DO NOTHING RETURNING mbid""", params)
     return jsonify(ok=True)
 
 

@@ -8,7 +8,7 @@ from . import config
 
 EVENT_FIELDS = ("source", "source_id", "artist_id", "type", "title", "url", "event_time", "published_at",
                 "ingested_at", "payload")
-ARTIST_FIELDS = ("id", "name", "mb_name", "mbid", "kind", "youtube_channel_id", "updated_at")
+ARTIST_FIELDS = ("id", "name", "mb_name", "mbid", "kind", "youtube_channel_id", "updated_at", "genres")
 LINK_FIELDS = ("parent_id", "child_id", "relation", "ended")
 FOLLOW_FIELDS = ("mbid", "note", "loaded_at")
 RUN_FIELDS = ("run_id", "source", "mode", "started_at", "finished_at", "status", "rows_fetched", "rows_new",

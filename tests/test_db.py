@@ -57,7 +57,7 @@ class Database(TestDatabase):
         web._cache.clear()
         self.assertEqual(client.get("/api/graph").status_code, 401)
         register(client, "viewer@example.com")
-        self.assertEqual(client.get("/api/graph").get_json(), {"seeds": [], "artists": {}})
+        self.assertEqual(client.get("/api/graph").get_json(), {"seeds": [], "artists": {}, "groups": []})
         self.assertEqual(client.post("/api/events", json={}).get_json(), [])
         db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
                     SELECT id, 'g', 'Group', 'group' FROM users WHERE email = 'viewer@example.com' RETURNING mbid""")
@@ -223,6 +223,40 @@ class Database(TestDatabase):
         self.assertIn("Artists you follow (0)", client.get("/account").get_data(as_text=True))
         left = db.query("SELECT u.email FROM user_follows f JOIN users u ON u.id = f.user_id")
         self.assertEqual([r["email"] for r in left], ["theirs@example.com"])
+
+    def test_groups_belong_to_one_user(self):
+        client, other = web.app.test_client(), web.app.test_client()
+        register(client, "grouper@example.com")
+        register(other, "stranger@example.com")
+        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind, genres)
+                    SELECT id, %(m)s, 'Group', 'group', ARRAY['k-pop'] FROM users
+                    WHERE email = 'grouper@example.com' RETURNING mbid""", {"m": GROUP})
+
+        def post(who, path, body, token=True):
+            headers = {"X-CSRF-Token": who.get("/api/me").get_json()["csrf"]} if token else {}
+            return who.post(path, json=body, headers=headers)
+
+        self.assertEqual(post(client, "/api/groups", {"name": "Road trip"}, token=False).status_code, 400)
+        for bad in ("   ", "x" * 41, 7):
+            self.assertEqual(post(client, "/api/groups", {"name": bad}).status_code, 400)
+        gid = post(client, "/api/groups", {"name": "  Road   trip "}).get_json()["id"]
+        self.assertEqual(post(client, "/api/groups", {"name": "Road trip"}).status_code, 409)
+
+        add = {"id": gid, "mbid": GROUP, "member": True}
+        self.assertEqual(post(other, "/api/groups/member", add).status_code, 404)
+        self.assertEqual(post(other, "/api/groups/delete", {"id": gid}).status_code, 404)
+        self.assertEqual(post(client, "/api/groups/member", {**add, "mbid": NEW}).status_code, 404)
+        self.assertEqual(post(client, "/api/groups/member", add).status_code, 200)
+        self.assertEqual(post(client, "/api/groups/member", add).status_code, 200)
+        graph = client.get("/api/graph").get_json()
+        self.assertEqual(graph["groups"], [{"id": gid, "name": "Road trip", "members": [GROUP]}])
+        self.assertEqual(graph["artists"][GROUP]["genres"], ["k-pop"])
+        self.assertEqual(other.get("/api/graph").get_json()["groups"], [])
+
+        self.assertEqual(post(client, "/api/unfollow", {"mbid": GROUP}).status_code, 200)
+        self.assertEqual(client.get("/api/graph").get_json()["groups"][0]["members"], [])
+        self.assertEqual(post(client, "/api/groups/delete", {"id": gid}).status_code, 200)
+        self.assertEqual(client.get("/api/graph").get_json()["groups"], [])
 
     def test_home_location_and_calendar(self):
         client = web.app.test_client()

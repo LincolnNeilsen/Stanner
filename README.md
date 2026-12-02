@@ -79,6 +79,8 @@ Ingest covers the artists in `config/follows.toml` plus everything any account f
 docker compose run --rm app python -m stanner run musicbrainz youtube setlistfm
 ```
 
+**Groups** holds your own sets of followed artists (up to 20) and, below them, the same artists sorted by their top MusicBrainz genre; each has its own feed. **Sort by genre** in the sidebar does the same sorting there. Genres for artists already stored appear after the next `musicbrainz` run.
+
 **Upcoming concerts** lists shows from today onward, filtered by text, artist and country. The same show from two sources (same artist, date, and venue or city) appears once. **Tours** groups those shows by artist and tour name. **Add to calendar** on a show, or **Download all (.ics)**, gives a calendar file.
 
 **Sort by best for you** gives each show a score where lower is better: one point for every 50 km from home, 100 in ticket price, or 365 days of waiting, so distance counts far more than price, and date least. A missing distance or price counts as typical (the median of the others), so it neither helps nor hurts. Prices in a less common currency count as missing. Cancelled shows go last. Home is the browser's location, only if shared, rounded to about 10 km. Distance and price appear only where a source supplies them; JamBase rows gain them at their next weekly refresh, and its prices are often empty. **Upcoming releases** lists dated releases from today onward and official teasers from the last 30 days. "Today" follows the browser's time zone.

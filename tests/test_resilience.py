@@ -41,7 +41,8 @@ def lookup(mbid):
     if mbid == "down":
         boom()
     relations = [{"type": "youtube", "url": {"resource": "https://www.youtube.com/user/someone"}}]
-    return {"id": mbid, "name": mbid.title(), "type": "Group", "relations": relations}
+    genres = [{"name": "pop", "count": 1}, {"name": "k-pop", "count": 5}]
+    return {"id": mbid, "name": mbid.title(), "type": "Group", "relations": relations, "genres": genres}
 
 
 class ArtistList(unittest.TestCase):
@@ -59,6 +60,7 @@ class ArtistList(unittest.TestCase):
         self.assertEqual(set(arts), {"up", "down", "member", "new"})
         self.assertEqual(arts["up"]["youtube_channel_id"], "UCup")
         self.assertIsNone(arts["new"]["youtube_channel_id"])
+        self.assertEqual(arts["new"]["genres"], ["k-pop", "pop"])
         self.assertEqual(kept, links)
         text = " ".join(musicbrainz.warnings)
         self.assertIn("lookup failed for 1 artists", text)

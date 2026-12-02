@@ -62,6 +62,15 @@ input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--lin
 .node.ended .nm { color: var(--muted); }
 .kids { margin-left: 14px; border-left: 1px solid var(--line); padding-left: 4px; }
 .hint { color: var(--muted); font-size: 12px; }
+.sort { padding: 0 14px 8px; }
+.genre-head { margin: 10px 6px 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+.card header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-bottom: 8px; }
+.card h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.card .chip button { border: 0; background: none; padding: 0 0 0 6px; color: var(--muted); }
+.card select, .new-group input { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+.card select { margin-top: 10px; }
+.new-group { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
 main { overflow-y: auto; min-height: 0; }
 .wrap { max-width: 1000px; margin: 0 auto; padding: 24px 24px 64px; }
 h1 { font-size: 28px; margin: 0; }
@@ -128,8 +137,10 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     <a class="home-btn" href="#/concerts">Upcoming concerts</a>
     <a class="home-btn" href="#/tours">Tours</a>
     <a class="home-btn" href="#/releases">Upcoming releases</a>
+    <a class="home-btn" href="#/groups">Groups</a>
     <a class="home-btn" href="#/add">+ Add artists</a>
     <div class="search"><input type="search" id="find" placeholder="Filter your artists…" aria-label="Filter your artists" autocomplete="off"></div>
+    <label class="toggle sort"><input type="checkbox" id="by-genre"> Sort by genre</label>
     <div class="tree" id="tree"><div class="loading">Loading artists…</div></div>
     <form class="account" method="post" action="/logout">
       <span id="who"></span><a href="/account" title="Account and followed artists">Account</a><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
@@ -254,8 +265,25 @@ function renderTree() {
     }).join("") : `<div class="empty">No match</div>`;
     return;
   }
-  el.innerHTML = G.seeds.length ? [...G.seeds].sort(byName).map(id => nodeHtml(id)).join("") : `<div class="empty">No artists yet</div>`;
+  if (!G.seeds.length) el.innerHTML = `<div class="empty">No artists yet</div>`;
+  else if ($("#by-genre").checked) el.innerHTML = genreGroups()
+    .map(([genre, ids]) => `<div class="genre-head">${esc(genre)}</div>${ids.map(id => nodeHtml(id)).join("")}`).join("");
+  else el.innerHTML = [...G.seeds].sort(byName).map(id => nodeHtml(id)).join("");
 }
+const NO_GENRE = "No genre listed";
+function genreGroups() {
+  const found = new Map();
+  for (const id of [...G.seeds].sort(byName)) {
+    const genre = (A(id).genres || [])[0] || NO_GENRE;
+    found.set(genre, [...(found.get(genre) || []), id]);
+  }
+  return [...found].sort(([a], [b]) => (a === NO_GENRE) - (b === NO_GENRE) || a.localeCompare(b));
+}
+try { $("#by-genre").checked = localStorage.getItem("byGenre") === "1"; } catch (_) {}
+$("#by-genre").addEventListener("change", e => {
+  try { localStorage.setItem("byGenre", e.target.checked ? "1" : "0"); } catch (_) {}
+  renderTree();
+});
 document.querySelectorAll(".home-btn").forEach(b => b.addEventListener("click", () => $("#side").classList.remove("open")));
 $("#tree").addEventListener("click", e => {
   const t = e.target.closest("[data-toggle]");
@@ -485,6 +513,73 @@ async function homeControls() {
   } catch (err) { say(err.message); }
 }
 
+async function changeGroups(path, body) {
+  const note = $("#group-note");
+  try {
+    const { csrf } = await me;
+    await api(path, body, { "X-CSRF-Token": csrf });
+    G = await api("/api/graph");
+    renderGroups();
+  } catch (err) { note.textContent = err.message; }
+}
+
+function renderGroups() {
+  const chip = (id, groupId) => `<span class="chip"><a href="#/a/${id}">${esc(A(id).name)}</a>${groupId
+    ? `<button data-remove="${id}" data-group="${groupId}" aria-label="Remove ${esc(A(id).name)}">×</button>` : ""}</span>`;
+  const mine = G.groups.map(g => {
+    const members = g.members.filter(A).sort(byName), others = G.seeds.filter(id => !g.members.includes(id)).sort(byName);
+    return `<section class="card"><header><h3>${esc(g.name)}</h3><span><a class="btn-link" href="#/g/${g.id}">View feed</a>
+        <button data-delete="${g.id}">Delete group</button></span></header>
+      <div class="chips">${members.map(id => chip(id, g.id)).join("") || `<span class="hint">No artists in this group yet.</span>`}</div>
+      ${others.length ? `<select data-add="${g.id}" aria-label="Add an artist to ${esc(g.name)}"><option value="">Add an artist…</option>${
+        others.map(id => `<option value="${id}">${esc(A(id).name)}</option>`).join("")}</select>` : ""}</section>`;
+  }).join("");
+  const genres = genreGroups().map(([genre, ids]) => `<section class="card"><header><h3>${esc(genre)}</h3>
+      <a class="btn-link" href="#/genre/${encodeURIComponent(genre)}">View feed</a></header>
+    <div class="chips">${ids.map(id => chip(id)).join("")}</div></section>`).join("");
+  $("#view").innerHTML = `
+    <button class="menu-btn" onclick="document.getElementById('side').classList.add('open')">☰ Artists</button>
+    <h1>Groups</h1><div class="sub">Make your own groups of followed artists, or browse them sorted by genre.</div>
+    <form class="new-group"><input id="group-name" maxlength="40" required placeholder="New group name" aria-label="New group name"><button>Create group</button></form>
+    <div class="err" id="group-note" role="alert"></div>
+    <h2>Your groups</h2>${mine || `<div class="empty">No groups yet.</div>`}
+    <h2>By genre</h2>${genres || `<div class="empty">Follow an artist to see genres here.</div>`}`;
+  $(".new-group").onsubmit = e => { e.preventDefault(); changeGroups("/api/groups", { name: $("#group-name").value }); };
+  $("#view").querySelectorAll("[data-add]").forEach(s => s.onchange = () => s.value
+    && changeGroups("/api/groups/member", { id: Number(s.dataset.add), mbid: s.value, member: true }));
+  $("#view").querySelectorAll("[data-remove]").forEach(b => b.onclick = () =>
+    changeGroups("/api/groups/member", { id: Number(b.dataset.group), mbid: b.dataset.remove, member: false }));
+  $("#view").querySelectorAll("[data-delete]").forEach(b => b.onclick = () => {
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Click again to delete"; return; }
+    changeGroups("/api/groups/delete", { id: Number(b.dataset.delete) });
+  });
+}
+
+function renderCollection(title, seeds) {
+  $("#view").innerHTML = `
+    <button class="menu-btn" onclick="document.getElementById('side').classList.add('open')">☰ Artists</button>
+    <div><a class="back" href="#/groups">← Groups</a></div><h1>${esc(title)}</h1><div id="feed"></div>`;
+  if (!seeds.length) {
+    $("#feed").innerHTML = `<div class="empty">No artists here yet.</div>`;
+    return;
+  }
+  const ids = [...new Set(seeds.flatMap(descendants))];
+  filterBar($("#feed"), sumCounts(ids), (state, el) => eventList(el, toQuery(state, ids), true)).setTab("upcoming");
+}
+
+function groupRoute(hash) {
+  const mine = hash.match(/^#\/g\/(\d+)$/), genre = hash.match(/^#\/genre\/(.+)$/);
+  if (mine) {
+    const g = G.groups.find(x => x.id === Number(mine[1]));
+    return g ? () => renderCollection(g.name, g.members.filter(A)) : renderGroups;
+  }
+  if (genre) {
+    const hit = genreGroups().find(([name]) => encodeURIComponent(name) === genre[1]);
+    return hit ? () => renderCollection(hit[0], hit[1]) : renderGroups;
+  }
+  return null;
+}
+
 const renderTours = () => upcomingPage("Tours", "Upcoming shows grouped by artist and tour.", (host, { concerts }) => {
   if (!concerts.length) {
     host.innerHTML = `<div class="empty">No upcoming concerts found for your artists.</div>`;
@@ -557,9 +652,10 @@ function route() {
     while (p && !expanded.has(p.id)) { expanded.add(p.id); p = A(p.id).parents[0]; }
   }
   renderTree();
-  const page = { "#/add": renderAdd, "#/concerts": renderConcerts, "#/tours": renderTours, "#/releases": renderReleases }[location.hash];
+  const page = { "#/add": renderAdd, "#/concerts": renderConcerts, "#/tours": renderTours, "#/releases": renderReleases,
+    "#/groups": renderGroups }[location.hash] || groupRoute(location.hash);
   document.querySelectorAll(".home-btn").forEach(b => b.classList.toggle("active",
-    !current && b.getAttribute("href") === (page ? location.hash : "#/")));
+    !current && b.getAttribute("href") === (/^#\/(g|genre)\//.test(location.hash) ? "#/groups" : page ? location.hash : "#/")));
   page ? page() : current ? renderArtist(current) : renderHome();
   $("main").scrollTop = 0; window.scrollTo(0, 0);
 }

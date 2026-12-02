@@ -10,7 +10,7 @@ from stanner import db
 
 KEEP = "source NOT IN ('reddit', 'news')"
 TABLES = [
-    ("artists", db.ARTIST_FIELDS, "TRUE"),
+    ("artists", tuple(f for f in db.ARTIST_FIELDS if f != "genres"), "TRUE"),
     ("artist_links", db.LINK_FIELDS, "TRUE"),
     ("seed_follows", db.FOLLOW_FIELDS, "TRUE"),
     ("events", db.EVENT_FIELDS, KEEP),

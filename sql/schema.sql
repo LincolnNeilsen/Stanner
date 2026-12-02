@@ -70,6 +70,27 @@ CREATE TABLE IF NOT EXISTS user_follows (
   PRIMARY KEY (user_id, mbid)
 );
 
+ALTER TABLE artists ADD COLUMN IF NOT EXISTS genres text[];
+ALTER TABLE user_follows ADD COLUMN IF NOT EXISTS genres text[];
+
+CREATE TABLE IF NOT EXISTS user_groups (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  name text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, name),
+  UNIQUE (id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id bigint NOT NULL,
+  user_id bigint NOT NULL,
+  mbid text NOT NULL,
+  PRIMARY KEY (group_id, mbid),
+  FOREIGN KEY (group_id, user_id) REFERENCES user_groups (id, user_id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id, mbid) REFERENCES user_follows (user_id, mbid) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS api_calls (
   source text NOT NULL,
   artist_id text NOT NULL,

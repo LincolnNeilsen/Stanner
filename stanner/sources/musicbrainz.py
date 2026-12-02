@@ -31,7 +31,7 @@ def _get(url, params):
 
 
 def lookup(mbid: str) -> dict:
-    return _get(f"{API}/artist/{mbid}", {"inc": "artist-rels+url-rels+aliases", "fmt": "json"}).json()
+    return _get(f"{API}/artist/{mbid}", {"inc": "artist-rels+url-rels+aliases+genres", "fmt": "json"}).json()
 
 
 def _english_name(a: dict) -> str:
@@ -49,7 +49,8 @@ def _kind(a: dict) -> str:
 def _summary(a: dict) -> dict:
     area = (a.get("area") or {}).get("name")
     return {"mbid": a["id"], "name": _english_name(a), "kind": _kind(a),
-            "detail": ", ".join(x for x in (a.get("disambiguation"), area) if x)}
+            "detail": ", ".join(x for x in (a.get("disambiguation"), area) if x),
+            "genres": _top_genres(a.get("genres") or [])}
 
 
 def _quick(url: str, params: dict, **options):
@@ -70,9 +71,9 @@ def genre_names() -> frozenset:
     return frozenset(r.text.splitlines())
 
 
-def _top_genres(tags: list, known: frozenset) -> list[str]:
+def _top_genres(tags: list, known: frozenset | None = None) -> list[str]:
     ranked = sorted(tags, key=lambda t: (-t["count"], t["name"]))
-    return [t["name"] for t in ranked if t["count"] > 0 and t["name"] in known][:2]
+    return [t["name"] for t in ranked if t["count"] > 0 and (known is None or t["name"] in known)][:2]
 
 
 @lru_cache(maxsize=256)
@@ -94,7 +95,7 @@ def search(text: str) -> tuple[dict, ...]:
 
 
 def find(mbid: str) -> dict | None:
-    r = _quick(f"{API}/artist/{mbid}", {"inc": "aliases", "fmt": "json"}, ok404=True)
+    r = _quick(f"{API}/artist/{mbid}", {"inc": "aliases+genres", "fmt": "json"}, ok404=True)
     return _summary(r.json()) if r is not None else None
 
 
@@ -147,7 +148,8 @@ def crawl(follows: list[str], overrides: dict, known: dict | None = None,
             a = lookup(mbid)
             kind = _kind(a)
             found = {"id": mbid, "mbid": mbid, "mb_name": a["name"], "kind": kind,
-                     "name": overrides.get(mbid, {}).get("name") or _english_name(a)}
+                     "name": overrides.get(mbid, {}).get("name") or _english_name(a),
+                     "genres": _top_genres(a.get("genres") or [])}
             children = _links(a, mbid, kind)
         except Exception as e:
             name = old["name"] if old else mbid

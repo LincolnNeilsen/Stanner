@@ -25,7 +25,7 @@ def refresh_artist_tree(dry_run: bool) -> list[dict]:
         known, known_links = {}, []
         if not dry_run:
             known = {r["id"]: r for r in db.query(
-                "SELECT id, name, mb_name, mbid, kind, youtube_channel_id FROM artists")}
+                "SELECT id, name, mb_name, mbid, kind, youtube_channel_id, genres FROM artists")}
             known_links = db.query("SELECT parent_id, child_id, relation, ended FROM artist_links")
         arts, links, _ = musicbrainz.crawl(f["follow"], f["overrides"], known, known_links)
     except Exception as e:
