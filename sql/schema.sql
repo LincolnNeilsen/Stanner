@@ -86,6 +86,13 @@ CREATE TABLE IF NOT EXISTS user_groups (
   UNIQUE (id, user_id)
 );
 
+ALTER TABLE user_groups ADD COLUMN IF NOT EXISTS favorite boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS user_groups_one_favorite ON user_groups (user_id) WHERE favorite;
+INSERT INTO user_groups (user_id, name, favorite)
+SELECT u.id, 'Favorites', true FROM users u
+WHERE NOT EXISTS (SELECT 1 FROM user_groups g WHERE g.user_id = u.id AND g.favorite)
+ON CONFLICT (user_id, name) DO UPDATE SET favorite = true;
+
 CREATE TABLE IF NOT EXISTS group_members (
   group_id bigint NOT NULL,
   user_id bigint NOT NULL,

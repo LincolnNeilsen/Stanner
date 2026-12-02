@@ -112,11 +112,11 @@ def my_graph() -> dict:
 
 
 def my_groups() -> list[dict]:
-    return db.query("""SELECT g.id, g.name,
+    return db.query("""SELECT g.id, g.name, g.favorite,
                               COALESCE(array_agg(m.mbid) FILTER (WHERE m.mbid IS NOT NULL), '{}') AS members
                        FROM user_groups g LEFT JOIN group_members m ON m.group_id = g.id
                        WHERE g.user_id = %(u)s
-                       GROUP BY g.id ORDER BY lower(g.name), g.id""", {"u": auth.current_user()["id"]})
+                       GROUP BY g.id ORDER BY g.favorite DESC, lower(g.name), g.id""", {"u": auth.current_user()["id"]})
 
 
 def requested_group(q: dict) -> dict:
@@ -241,7 +241,7 @@ def create_group():
     name = " ".join(name.split()) if isinstance(name, str) else ""
     if not 1 <= len(name) <= MAX_GROUP_NAME or "\x00" in name:
         return jsonify(error=f"Give the group a name of 1 to {MAX_GROUP_NAME} characters."), 400
-    if len(my_groups()) >= MAX_GROUPS:
+    if sum(not g["favorite"] for g in my_groups()) >= MAX_GROUPS:
         return jsonify(error=f"You can have up to {MAX_GROUPS} groups."), 409
     made = db.query("""INSERT INTO user_groups (user_id, name) VALUES (%(u)s, %(n)s)
                        ON CONFLICT (user_id, name) DO NOTHING RETURNING id""",
@@ -256,6 +256,8 @@ def create_group():
 def delete_group():
     auth.check_csrf()
     group = requested_group(json_body())
+    if group["favorite"]:
+        return jsonify(error=f"{group['name']} can't be deleted."), 400
     db.query("DELETE FROM user_groups WHERE id = %(g)s RETURNING id", {"g": group["id"]})
     return jsonify(ok=True)
 

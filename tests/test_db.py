@@ -21,6 +21,10 @@ NEW = "11111111-1111-1111-1111-111111111111"
 GROUP = "22222222-2222-2222-2222-222222222222"
 
 
+def graph_of(client):
+    return client.get("/api/graph").get_json()
+
+
 class Database(TestDatabase):
     def setUp(self):
         super().setUp()
@@ -57,7 +61,9 @@ class Database(TestDatabase):
         web._cache.clear()
         self.assertEqual(client.get("/api/graph").status_code, 401)
         register(client, "viewer@example.com")
-        self.assertEqual(client.get("/api/graph").get_json(), {"seeds": [], "artists": {}, "groups": []})
+        self.assertEqual(client.get("/api/graph").get_json(), {"seeds": [], "artists": {}, "groups": graph_of(client)["groups"]})
+        self.assertEqual([(g["name"], g["favorite"], g["members"]) for g in graph_of(client)["groups"]],
+                         [("Favorites", True, [])])
         self.assertEqual(client.post("/api/events", json={}).get_json(), [])
         db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
                     SELECT id, 'g', 'Group', 'group' FROM users WHERE email = 'viewer@example.com' RETURNING mbid""")
@@ -249,14 +255,27 @@ class Database(TestDatabase):
         self.assertEqual(post(client, "/api/groups/member", add).status_code, 200)
         self.assertEqual(post(client, "/api/groups/member", add).status_code, 200)
         graph = client.get("/api/graph").get_json()
-        self.assertEqual(graph["groups"], [{"id": gid, "name": "Road trip", "members": [GROUP]}])
+        favorites, made = graph["groups"]
+        self.assertEqual(made, {"id": gid, "name": "Road trip", "favorite": False, "members": [GROUP]})
+        self.assertEqual(post(client, "/api/groups/delete", {"id": favorites["id"]}).status_code, 400)
+        self.assertEqual(post(client, "/api/groups", {"name": "Favorites"}).status_code, 409)
+        self.assertEqual(post(other, "/api/groups/member", {**add, "id": favorites["id"]}).status_code, 404)
+        self.assertEqual(post(client, "/api/groups/member", {**add, "id": favorites["id"]}).status_code, 200)
         self.assertEqual(graph["artists"][GROUP]["genres"], ["k-pop"])
-        self.assertEqual(other.get("/api/graph").get_json()["groups"], [])
+        self.assertEqual([g["members"] for g in graph_of(other)["groups"]], [[]])
 
         self.assertEqual(post(client, "/api/unfollow", {"mbid": GROUP}).status_code, 200)
-        self.assertEqual(client.get("/api/graph").get_json()["groups"][0]["members"], [])
+        self.assertEqual([g["members"] for g in graph_of(client)["groups"]], [[], []])
         self.assertEqual(post(client, "/api/groups/delete", {"id": gid}).status_code, 200)
-        self.assertEqual(client.get("/api/graph").get_json()["groups"], [])
+        self.assertEqual([g["favorite"] for g in graph_of(client)["groups"]], [True])
+        with db.connect() as c:
+            c.execute("DELETE FROM user_groups")
+            c.execute("INSERT INTO user_groups (user_id, name) SELECT id, 'Favorites' FROM users "
+                      "WHERE email = 'grouper@example.com'")
+        db.setup()
+        db.setup()
+        for who in (client, other):
+            self.assertEqual([(g["name"], g["favorite"]) for g in graph_of(who)["groups"]], [("Favorites", True)])
 
     def test_profile_preferences_and_password(self):
         client, laptop = web.app.test_client(), web.app.test_client()

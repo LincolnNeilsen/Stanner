@@ -204,7 +204,12 @@ def register():
     if password != request.form.get("confirm", ""):
         return _form_page("register.html", "The passwords don't match.", 400)
     try:
-        rows = db.query("INSERT INTO users (email, password_hash) VALUES (%(e)s, %(h)s) RETURNING id",
+        rows = db.query("""WITH added AS (
+                             INSERT INTO users (email, password_hash) VALUES (%(e)s, %(h)s) RETURNING id
+                           ), favorites AS (
+                             INSERT INTO user_groups (user_id, name, favorite) SELECT id, 'Favorites', true FROM added
+                           )
+                           SELECT id FROM added""",
                         {"e": email, "h": generate_password_hash(password)})
     except psycopg.errors.UniqueViolation:
         return _form_page("register.html", "An account with that email already exists.", 409)

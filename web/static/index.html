@@ -76,6 +76,9 @@ input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--lin
 .card .chip button { border: 0; background: none; padding: 0 0 0 6px; color: var(--muted); }
 .new-group input { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
 [data-drag] { cursor: grab; }
+.star { flex: none; border: 0; background: none; padding: 0 3px; line-height: 1; font-size: 14px; color: var(--muted); cursor: pointer; }
+.star[aria-pressed="true"] { color: #f2b01e; }
+h1 .star { font-size: 24px; vertical-align: 2px; }
 .palette { position: sticky; top: 0; z-index: 5; max-height: 40vh; overflow-y: auto; box-shadow: 0 6px 12px -8px rgba(0,0,0,.4); }
 .palette .chip { font: inherit; font-size: 13px; }
 .palette .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -264,13 +267,37 @@ function descendants(id) {
 const sumCounts = ids => ids.reduce((acc, id) => { for (const [t, n] of Object.entries(A(id).counts)) acc[t] = (acc[t] || 0) + n; return acc; }, {});
 const totalOf = ids => ids.reduce((s, id) => s + A(id).total, 0);
 
+const favorites = () => G.groups.find(g => g.favorite);
+const starLabel = (id, on) => on ? `Remove ${A(id).name} from Favorites` : `Add ${A(id).name} to Favorites`;
+function star(id) {
+  const group = favorites();
+  if (!group || !G.seeds.includes(id)) return "";
+  const on = group.members.includes(id);
+  return `<button type="button" class="star" data-star="${id}" aria-pressed="${on}" aria-label="${esc(starLabel(id, on))}" title="${esc(starLabel(id, on))}">${on ? "★" : "☆"}</button>`;
+}
+document.addEventListener("click", async e => {
+  const button = e.target.closest("[data-star]");
+  if (!button) return;
+  const id = button.dataset.star, group = favorites(), add = !group.members.includes(id);
+  button.disabled = true;
+  try {
+    const { csrf } = await me;
+    await api("/api/groups/member", { id: group.id, mbid: id, member: add }, { "X-CSRF-Token": csrf });
+    group.members = add ? [...group.members, id] : group.members.filter(x => x !== id);
+    renderTree();
+    if (/^#\/(groups|g\/)/.test(location.hash)) route();
+    document.querySelectorAll(`[data-star="${id}"]`).forEach(b => { b.outerHTML = star(id); });
+  } catch (err) { button.title = err.message; button.insertAdjacentHTML("afterend", `<span class="err" role="alert">!</span>`); }
+  button.disabled = false;
+});
+
 function nodeHtml(id, rel) {
   const a = A(id), kids = [...new Set(a.children.map(c => c.id))];
   const open = expanded.has(id);
   const ended = rel && rel.ended;
   let h = `<div class="node${current === id ? " active" : ""}${ended ? " ended" : ""}" data-id="${id}"${G.seeds.includes(id) ? ` draggable="true" data-drag="${id}"` : ""}>
     <span class="caret" data-toggle="${kids.length ? id : ""}">${kids.length ? (open ? "▾" : "▸") : ""}</span>
-    <span class="nm" title="${esc(a.mb_name)}">${esc(a.name)}</span><span class="ct">${fmt(totalOf(kids.length ? descendants(id) : [id]))}</span></div>`;
+    <span class="nm" title="${esc(a.mb_name)}">${esc(a.name)}</span>${star(id)}<span class="ct">${fmt(totalOf(kids.length ? descendants(id) : [id]))}</span></div>`;
   if (open && kids.length) {
     const sorted = a.children.filter((c, i, arr) => arr.findIndex(x => x.id === c.id) === i)
       .sort((x, y) => (x.ended - y.ended) || (A(y.id).kind === "group") - (A(x.id).kind === "group") || byName(x.id, y.id));
@@ -286,7 +313,7 @@ function renderTree() {
       .sort((a, b) => b.total - a.total).slice(0, 60);
     el.innerHTML = hits.length ? hits.map(a => {
       const p = a.parents[0] ? `<span class="hint"> · ${esc(A(a.parents[0].id).name)}</span>` : "";
-      return `<div class="node${current === a.id ? " active" : ""}" data-id="${a.id}"><span class="caret"></span><span class="nm">${esc(a.name)}${p}</span><span class="ct">${fmt(a.total)}</span></div>`;
+      return `<div class="node${current === a.id ? " active" : ""}" data-id="${a.id}"><span class="caret"></span><span class="nm">${esc(a.name)}${p}</span>${star(a.id)}<span class="ct">${fmt(a.total)}</span></div>`;
     }).join("") : `<div class="empty">No match</div>`;
     return;
   }
@@ -311,6 +338,7 @@ $("#by-genre").addEventListener("change", e => {
 });
 document.querySelectorAll(".home-btn").forEach(b => b.addEventListener("click", () => $("#side").classList.remove("open")));
 $("#tree").addEventListener("click", e => {
+  if (e.target.closest("[data-star]")) return;
   const t = e.target.closest("[data-toggle]");
   if (t && t.dataset.toggle) { const id = t.dataset.toggle; expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderTree(); return; }
   const n = e.target.closest(".node");
@@ -430,7 +458,7 @@ function renderArtist(id) {
   $("#view").innerHTML = `
     <button class="menu-btn" onclick="document.getElementById('side').classList.add('open')">☰ Artists</button>
     <div><a class="back" href="#/">← All artists dashboard</a></div>
-    <h1>${esc(a.name)}</h1>
+    <h1>${esc(a.name)} ${star(id)}</h1>
     <div class="sub">${esc(a.kind)}${a.mb_name !== a.name ? ` · ${esc(a.mb_name)}` : ""}${a.last ? ` · last activity ${day(a.last)}` : ""}</div>
     ${parents}
     <div class="links">${links}</div>
@@ -597,13 +625,13 @@ document.addEventListener("drop", e => {
 });
 
 function renderGroups() {
-  const chip = (id, groupId) => `<span class="chip" draggable="true" data-drag="${id}"><a href="#/a/${id}" draggable="false">${esc(A(id).name)}</a>${groupId
+  const chip = (id, groupId) => `<span class="chip" draggable="true" data-drag="${id}"><a href="#/a/${id}" draggable="false">${esc(A(id).name)}</a>${star(id)}${groupId
     ? `<button data-remove="${id}" data-group="${groupId}" aria-label="Remove ${esc(A(id).name)}">×</button>` : ""}</span>`;
   const mine = G.groups.map(g => {
     const members = g.members.filter(A).sort(byName);
-    return `<section class="card drop" data-zone="${g.id}"><header><h3>${esc(g.name)}</h3><span><a class="btn-link" href="#/g/${g.id}">View feed</a>
-        <button data-delete="${g.id}">Delete group</button></span></header>
-      <div class="chips">${members.map(id => chip(id, g.id)).join("") || `<span class="hint">Drag artists here.</span>`}</div>
+    return `<section class="card drop" data-zone="${g.id}"><header><h3>${g.favorite ? "★ " : ""}${esc(g.name)}</h3><span><a class="btn-link" href="#/g/${g.id}">View feed</a>
+        ${g.favorite ? "" : `<button data-delete="${g.id}">Delete group</button>`}</span></header>
+      <div class="chips">${members.map(id => chip(id, g.id)).join("") || `<span class="hint">${g.favorite ? "Click a ☆ next to an artist, or drag artists here." : "Drag artists here."}</span>`}</div>
       <button data-place="${g.id}" hidden></button></section>`;
   }).join("");
   const palette = G.seeds.length ? `<section class="card palette"><header><h3>Your artists</h3>
