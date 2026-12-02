@@ -83,7 +83,7 @@ Every account has a **Favorites** group that can't be deleted. Click the star ne
 
 **Groups** holds your own sets of followed artists (up to 20 besides Favorites); drag an artist from the list there or from the sidebar onto a group, or (by touch or keyboard) click the artist and then the group's Add button. Below your groups, the same artists sorted by their top MusicBrainz genre; each has its own feed. **Sort by genre** in the sidebar does the same sorting there. Click a genre heading in either place to collapse it; the choice is remembered in that browser. Genres for artists already stored appear after the next `musicbrainz` run.
 
-The **«** button hides the sidebar on wide screens; the **☰ Artists** button brings it back. Every page ends with the same footer (`web/templates/_footer.html`).
+The **«** button hides the sidebar on wide screens; the **☰ Artists** button brings it back. Every page ends with the same footer (`web/templates/_footer.html`), placed after the content, so on long pages it appears once you scroll to the bottom.
 
 **Upcoming concerts** lists shows from today onward, filtered by text, artist and country. The same show from two sources (same artist, date, and venue or city) appears once. **Tours** groups those shows by artist and tour name. **Add to calendar** on a show, or **Download all (.ics)**, gives a calendar file.
 

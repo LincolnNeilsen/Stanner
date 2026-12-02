@@ -328,6 +328,13 @@ class Database(TestDatabase):
                          'href="/privacy"'):
                 self.assertIn(text, page)
 
+    def test_dashboard_footer_scrolls_with_the_content(self):
+        client = web.app.test_client()
+        register(client, "scroll@example.com")
+        page = client.get("/app").get_data(as_text=True)
+        self.assertLess(page.index("<main>"), page.index('<footer class="site-footer">'))
+        self.assertLess(page.index('<footer class="site-footer">'), page.index("</main>"))
+
     def test_home_location_and_calendar(self):
         client = web.app.test_client()
         self.assertEqual(client.get("/calendar.ics").status_code, 302)

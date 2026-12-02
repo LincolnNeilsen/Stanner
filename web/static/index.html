@@ -90,8 +90,8 @@ details.card[open] summary { margin-bottom: 8px; }
 .drop.over { border-color: var(--accent); background: var(--accent-soft); }
 .drop [data-place] { margin-top: 10px; }
 .new-group { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
-main { overflow-y: auto; min-height: 0; }
-.wrap { max-width: 1000px; margin: 0 auto; padding: 24px 24px 64px; }
+main { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; }
+.wrap { flex: 1 0 auto; width: 100%; max-width: 1000px; margin: 0 auto; padding: 24px 24px 64px; }
 h1 { font-size: 28px; margin: 0; }
 h2 { font-size: 16px; margin: 28px 0 10px; }
 .sub { color: var(--muted); margin-top: 4px; }
@@ -166,9 +166,9 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
       <span id="who"></span><a href="/profile" title="Preferences and followed artists">Profile</a><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
     </form>
   </aside>
-  <main><div class="wrap" id="view"><div class="loading">Loading…</div></div></main>
+  <main><div class="wrap" id="view"><div class="loading">Loading…</div></div>
+<footer class="site-footer"></footer></main>
 </div>
-<footer class="site-footer"></footer>
 <script>
 const TYPES = ["release", "announcement", "video", "concert"];
 const LABEL = { release: "Releases", video: "Videos", announcement: "Announcements", concert: "Concerts" };
