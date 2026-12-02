@@ -182,10 +182,22 @@ const ago = iso => {
 };
 
 async function api(path, body, headers = {}) {
-  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) } : {});
+  const unreachable = () => { throw new Error("Could not reach Stanner. It may be restarting, or your connection dropped."); };
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) } : {})
+    .catch(unreachable);
   if (r.status === 401) location.assign("/login");
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `${path}: HTTP ${r.status}`);
-  return r.json();
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `Stanner ran into a problem (error ${r.status}).`);
+  return r.json().catch(unreachable);
+}
+function failed(host, err, retry, tag = "div") {
+  const box = document.createElement(tag), again = document.createElement("button");
+  box.className = "empty err";
+  box.setAttribute("role", "alert");
+  again.type = "button";
+  again.textContent = "Try again";
+  again.onclick = () => { box.remove(); retry(); };
+  box.append(`${err.message} `, again);
+  host.append(box);
 }
 let me = api("/api/me");
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -237,7 +249,7 @@ function renderAdd() {
         followButton(li, a.mbid, a.followed, () => {});
         list.append(li);
       }
-    } catch (err) { list.innerHTML = `<li class="err">${esc(err.message)}</li>`; }
+    } catch (err) { list.innerHTML = ""; failed(list, err, () => $(".add").requestSubmit(), "li"); }
     finally { clearTimeout(slow); }
   };
 }
@@ -358,6 +370,7 @@ function eventList(container, base, showArtist) {
   const list = $(".list", container);
   async function more() {
     const btn = $(".more", list); if (btn) btn.remove();
+    if (!offset) list.innerHTML = `<div class="loading">Loading…</div>`;
     try {
       const rows = await api("/api/events", { ...base, offset, limit: PAGE });
       if (offset === 0) list.innerHTML = "";
@@ -373,7 +386,10 @@ function eventList(container, base, showArtist) {
         list.insertAdjacentHTML("beforeend", `<div class="more"><button>Load more</button></div>`);
         $(".more button", list).onclick = more;
       }
-    } catch (err) { list.innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
+    } catch (err) {
+      if (!offset) list.innerHTML = "";
+      failed(list, err, more);
+    }
   }
   more();
 }
@@ -458,7 +474,11 @@ async function renderHome() {
     <h2>Latest</h2><div id="feed"></div>`;
   const bar = filterBar($("#feed"), counts, (state, el) => eventList(el, toQuery(state, []), true));
   document.querySelectorAll(".tiles .tile").forEach(el => el.onclick = () => bar.setTab(el.dataset.k));
-  const statusEl = $("#status");
+  loadStatus($("#status"));
+}
+
+async function loadStatus(statusEl) {
+  statusEl.innerHTML = `<div class="loading">Loading…</div>`;
   try {
     const s = await api("/api/status");
     if (!statusEl.isConnected) return;
@@ -467,7 +487,11 @@ async function renderHome() {
         <td class="${r.last_status === "ok" ? "ok" : "err"}" title="${esc(r.last_error || "")}">${esc(r.last_status)}</td>
         <td class="num">${fmt(r.last_new)}</td><td class="num ${r.errors_24h ? "err" : ""}">${fmt(r.errors_24h)}</td><td class="num">${fmt(r.total)}</td></tr>`).join("")}</table>
       ${s.sources.filter(r => r.last_status !== "ok").map(r => `<p class="err problem" role="alert">${esc(SOURCES[r.source] || r.source)}: ${esc(r.last_error || r.last_status)}</p>`).join("")}`;
-  } catch (err) { if (statusEl.isConnected) statusEl.innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
+  } catch (err) {
+    if (!statusEl.isConnected) return;
+    statusEl.innerHTML = "";
+    failed(statusEl, err, () => loadStatus(statusEl));
+  }
 }
 
 const monthOf = e => {
@@ -492,7 +516,11 @@ async function upcomingPage(title, sub, draw) {
   try {
     const data = await api(`/api/upcoming?tz=${encodeURIComponent(TZ)}`);
     if (host.isConnected) draw(host, data);
-  } catch (err) { if (host.isConnected) host.innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
+  } catch (err) {
+    if (!host.isConnected) return;
+    host.innerHTML = "";
+    failed(host, err, () => upcomingPage(title, sub, draw));
+  }
 }
 
 let concertOrder = null;
@@ -736,12 +764,18 @@ $("main").addEventListener("click", e => {
   $("#collapse").focus();
 });
 let UNITS = "km";
-me.then(m => { UNITS = m.units; $("#who").textContent = m.email; $("#who").title = m.email; $("#csrf").value = m.csrf; });
+const showMe = () => me.then(m => { UNITS = m.units; $("#who").textContent = m.email; $("#who").title = m.email; $("#csrf").value = m.csrf; });
+showMe().catch(() => {});
 
-(async () => {
+async function boot() {
   try { [G] = await Promise.all([api("/api/graph"), me]); route(); }
-  catch (err) { $("#view").innerHTML = `<div class="empty err">Could not load data: ${esc(err.message)}<br>Is the database running and set up?</div>`; $("#tree").innerHTML = ""; }
-})();
+  catch (err) {
+    $("#view").innerHTML = "";
+    $("#tree").innerHTML = "";
+    failed($("#view"), err, () => { me = api("/api/me"); showMe().catch(() => {}); boot(); });
+  }
+}
+boot();
 </script>
 </body>
 </html>
