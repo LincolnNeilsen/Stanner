@@ -8,7 +8,10 @@ This is the starting point for CS452.
 |------|------|-------|
 | 11/17/2026 | Created repo and project log | 0.5 |
 | 11/30/2026 | Data scraping and legal terms review; moved to Docker and Postgres For development; added accounts, follows, JamBase concerts and upcoming pages, Created Roadmap. | 6.0 |
-| **Total** | | **6.5** |
+| 12/01/2026 | Design and planning with Professor Reynolds. | 0.5 |
+| 12/02/2026 | Added privacy policy, account deletion, profile page, artist groups and favorites, per-user genres, concert ranking, tours and calendar export, YouTube 30-day refresh, better logging and retries. | 4.0 |
+| 12/02/2026 | Testing: added Python and dashboard test suites with 80% coverage thresholds. | 1.0 |
+| **Total** | | **12.0** |
 
 
 Artist tracker data pipeline (CS 452). Ingests MusicBrainz, YouTube, and concert data into Postgres.
