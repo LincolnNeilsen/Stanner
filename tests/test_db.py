@@ -335,6 +335,53 @@ class Database(TestDatabase):
         self.assertLess(page.index("<main>"), page.index('<footer class="site-footer">'))
         self.assertLess(page.index('<footer class="site-footer">'), page.index("</main>"))
 
+    def test_a_custom_genre_changes_only_that_users_view(self):
+        db.load_rows("artists", [{"id": GROUP, "name": "Group", "kind": "group", "genres": ["pop"]}],
+                     db.ARTIST_FIELDS, truncate=False)
+        mine, theirs = web.app.test_client(), web.app.test_client()
+        register(mine, "editor@example.com")
+        register(theirs, "reader@example.com")
+
+        def post(who, path, body, token=True):
+            headers = {"X-CSRF-Token": who.get("/api/me").get_json()["csrf"]} if token else {}
+            return who.post(path, json=body, headers=headers).status_code
+
+        def seen(who):
+            a = graph_of(who)["artists"][GROUP]
+            return a["genres"], a["custom_genres"], a["default_genres"]
+
+        change = {"mbid": GROUP, "genres": ["  Country ", "COUNTRY", "Folk   rock"]}
+        self.assertEqual(post(mine, "/api/genres", change), 404)
+        for who in (mine, theirs):
+            self.assertEqual(post(who, "/api/follow", {"mbid": GROUP}), 200)
+        self.assertEqual(post(mine, "/api/genres", change, token=False), 400)
+        for bad in (["a", "b", "c"], "country", [7], ["x" * 31]):
+            self.assertEqual(post(mine, "/api/genres", {"mbid": GROUP, "genres": bad}), 400)
+        self.assertEqual(post(mine, "/api/genres", change), 200)
+
+        self.assertEqual(seen(mine), (["country", "folk rock"], True, ["pop"]))
+        self.assertEqual(seen(theirs), (["pop"], False, ["pop"]))
+        self.assertEqual(db.query("SELECT genres FROM artists")[0]["genres"], ["pop"])
+        found = {"mbid": GROUP, "name": "Group", "kind": "group", "detail": "", "genres": ["pop"]}
+        with mock.patch.object(musicbrainz, "search", return_value=(found,)):
+            self.assertEqual(mine.get("/api/search?q=group").get_json()[0]["genres"], ["country", "folk rock"])
+            self.assertEqual(theirs.get("/api/search?q=group").get_json()[0]["genres"], ["pop"])
+
+        db.query("UPDATE artists SET genres = ARRAY['dance-pop'] RETURNING id")
+        web._cache.clear()
+        self.assertEqual(seen(mine)[0], ["country", "folk rock"])
+        self.assertEqual(seen(theirs)[0], ["dance-pop"])
+        self.assertEqual(post(mine, "/api/genres", {"mbid": GROUP, "genres": None}), 200)
+        self.assertEqual(seen(mine), (["dance-pop"], False, ["dance-pop"]))
+
+        self.assertEqual(post(mine, "/api/genres", change), 200)
+        self.assertEqual(post(mine, "/api/genres", {"mbid": GROUP, "genres": ["  "]}), 200)
+        self.assertFalse(seen(mine)[1])
+        self.assertEqual(post(mine, "/api/genres", change), 200)
+        self.assertEqual(post(mine, "/api/unfollow", {"mbid": GROUP}), 200)
+        self.assertEqual(post(mine, "/api/follow", {"mbid": GROUP}), 200)
+        self.assertEqual(seen(mine), (["dance-pop"], False, ["dance-pop"]))
+
     def test_home_location_and_calendar(self):
         client = web.app.test_client()
         self.assertEqual(client.get("/calendar.ics").status_code, 302)

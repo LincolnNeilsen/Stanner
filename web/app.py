@@ -22,6 +22,7 @@ STATIC = Path(__file__).parent / "static"
 OFFICIAL = "'musicbrainz', 'youtube', 'setlistfm', 'ticketmaster', 'jambase'"
 MAX_FOLLOWS = 50
 MAX_GROUPS, MAX_GROUP_NAME = 20, 40
+MAX_GENRES, MAX_GENRE_NAME = 2, 30
 ZONES = zoneinfo.available_timezones() - {"localtime", "posixrules", "Factory"}
 WHEN = "COALESCE(e.event_time, e.published_at)"
 FROM_TODAY = f"""(CASE WHEN {WHEN} = date_trunc('day', {WHEN})
@@ -87,8 +88,8 @@ def build_graph():
 
 
 def my_follows() -> list[dict]:
-    return db.query("SELECT mbid, name, kind, genres FROM user_follows WHERE user_id = %(u)s ORDER BY created_at",
-                    {"u": auth.current_user()["id"]})
+    return db.query("""SELECT mbid, name, kind, genres, custom_genres FROM user_follows
+                       WHERE user_id = %(u)s ORDER BY created_at""", {"u": auth.current_user()["id"]})
 
 
 def my_graph() -> dict:
@@ -107,7 +108,9 @@ def my_graph() -> dict:
         queue += [c["id"] for c in mine[aid]["children"]]
     found = {i: {**a, "parents": [p for p in a["parents"] if p["id"] in mine]} for i, a in mine.items()}
     for mbid, follow in names.items():
-        found[mbid]["genres"] = found[mbid].get("genres") or follow["genres"] or []
+        default = found[mbid].get("genres") or follow["genres"] or []
+        found[mbid].update(genres=follow["custom_genres"] or default, default_genres=default,
+                           custom_genres=bool(follow["custom_genres"]))
     return {"seeds": list(names), "artists": found}
 
 
@@ -196,8 +199,9 @@ def search():
     except requests.RequestException as e:
         log.warning("MusicBrainz search for %r failed: %s", text, logs.reason(e))
         return jsonify(error="MusicBrainz is busy. Try again in a moment."), 502
-    followed = {f["mbid"] for f in my_follows()}
-    return jsonify([{**a, "followed": a["mbid"] in followed} for a in found])
+    followed = {f["mbid"]: f["custom_genres"] for f in my_follows()}
+    return jsonify([{**a, "genres": followed.get(a["mbid"]) or a.get("genres") or [],
+                     "followed": a["mbid"] in followed} for a in found])
 
 
 @app.post("/api/follow")
@@ -230,6 +234,25 @@ def follow():
 def unfollow():
     db.query("DELETE FROM user_follows WHERE user_id = %(u)s AND mbid = %(m)s RETURNING mbid",
              {"u": auth.current_user()["id"], "m": requested_mbid()})
+    return jsonify(ok=True)
+
+
+@app.post("/api/genres")
+@login_required
+def set_genres():
+    mbid = requested_mbid()
+    wanted = json_body().get("genres")
+    if wanted is not None:
+        if not isinstance(wanted, list) or not all(isinstance(g, str) and "\x00" not in g for g in wanted):
+            abort(400)
+        wanted = list(dict.fromkeys(filter(None, (" ".join(g.split()).lower() for g in wanted))))
+        if len(wanted) > MAX_GENRES or any(len(g) > MAX_GENRE_NAME for g in wanted):
+            return jsonify(error=f"Use up to {MAX_GENRES} genres of {MAX_GENRE_NAME} characters or fewer."), 400
+    saved = db.query("""UPDATE user_follows SET custom_genres = %(g)s::text[]
+                        WHERE user_id = %(u)s AND mbid = %(m)s RETURNING mbid""",
+                     {"g": wanted or None, "u": auth.current_user()["id"], "m": mbid})
+    if not saved:
+        return jsonify(error="Follow the artist before changing its genre."), 404
     return jsonify(ok=True)
 
 

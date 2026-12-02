@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS user_follows (
 
 ALTER TABLE artists ADD COLUMN IF NOT EXISTS genres text[];
 ALTER TABLE user_follows ADD COLUMN IF NOT EXISTS genres text[];
+ALTER TABLE user_follows ADD COLUMN IF NOT EXISTS custom_genres text[];
 
 CREATE TABLE IF NOT EXISTS user_groups (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

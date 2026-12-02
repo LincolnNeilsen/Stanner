@@ -74,7 +74,7 @@ input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--lin
 .card header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-bottom: 8px; }
 .card h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 .card .chip button[data-remove] { border: 0; background: none; padding: 0 0 0 6px; color: var(--muted); }
-.new-group input { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+.new-group input, .genre-edit input { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
 [data-drag] { cursor: grab; }
 .star { flex: none; border: 0; background: none; padding: 0 3px; line-height: 1; font-size: 14px; color: var(--muted); cursor: pointer; }
 .star[aria-pressed="true"] { color: #f2b01e; }
@@ -84,6 +84,8 @@ h1 .star { font-size: 24px; vertical-align: 2px; }
 .palette .chip { font: inherit; font-size: 13px; }
 .palette .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .drop { border-style: dashed; }
+.genre-edit { margin: 0 0 12px; }
+.genre-edit summary { cursor: pointer; color: var(--muted); }
 details.card summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; cursor: pointer; }
 details.card summary h3::before { content: "▸ "; color: var(--muted); }
 details.card[open] summary h3::before { content: "▾ "; }
@@ -464,6 +466,31 @@ function filterBar(host, counts, onChange, extraHtml = "") {
 const toQuery = (state, ids) => state.tab === "upcoming"
   ? { ids, upcoming: true, tz: TZ, q: state.q } : { ids, type: state.tab, q: state.q };
 
+function genreEditor(host, id) {
+  const a = A(id), now = a.genres || [], usual = (a.default_genres || []).join(", ") || "none";
+  const known = [...new Set(Object.values(G.artists).flatMap(x => [...(x.genres || []), ...(x.default_genres || [])]))].sort();
+  const field = (i, label) => `<input list="known-genres" maxlength="30" value="${esc(now[i] || "")}" placeholder="${label}" aria-label="${label}">`;
+  host.innerHTML = `<div class="sub">Genre: ${esc(now.join(", ") || "none listed")}${a.custom_genres ? " (your choice)" : ""}</div>
+    <details class="genre-edit"><summary>Edit genre</summary>
+      <form class="toolbar">${field(0, "Main genre")}${field(1, "Second genre (optional)")}
+        <button>Save</button>${a.custom_genres ? `<button type="button" data-reset>Reset to default</button>` : ""}</form>
+      <datalist id="known-genres">${known.map(g => `<option value="${esc(g)}"></option>`).join("")}</datalist>
+      <div class="hint">Only you see this change. Default: ${esc(usual)}</div>
+      <div class="err" role="alert"></div></details>`;
+  const save = async genres => {
+    try {
+      const { csrf } = await me;
+      await api("/api/genres", { mbid: id, genres }, { "X-CSRF-Token": csrf });
+      G = await api("/api/graph");
+      renderTree();
+      if (host.isConnected) genreEditor(host, id);
+    } catch (err) { $(".err", host).textContent = err.message; }
+  };
+  $("form", host).onsubmit = e => { e.preventDefault(); save([...host.querySelectorAll("input")].map(i => i.value)); };
+  const reset = $("[data-reset]", host);
+  if (reset) reset.onclick = () => save(null);
+}
+
 function renderArtist(id) {
   const a = A(id);
   if (!a) { $("#view").innerHTML = `<div class="empty">Unknown artist.</div>`; return; }
@@ -488,12 +515,14 @@ function renderArtist(id) {
     ${parents}
     <div class="links">${links}</div>
     <div id="follow"></div>
+    <div id="genres"></div>
     ${subunits.length ? `<h2>Sub-units</h2><div class="chips">${subunits.sort((x, y) => x.ended - y.ended || byName(x.id, y.id)).map(chip).join("")}</div>` : ""}
     ${members.length ? `<h2>Members</h2><div class="chips">${members.sort((x, y) => x.ended - y.ended || byName(x.id, y.id)).map(chip).join("")}</div>` : ""}
     <div class="tiles" id="tiles"></div>
     <div id="feed"></div>`;
 
   followButton($("#follow"), id, G.seeds.includes(id), () => { A(id) ? renderArtist(id) : location.hash = "#/"; });
+  if (G.seeds.includes(id)) genreEditor($("#genres"), id);
 
   let bar;
   function draw() {
