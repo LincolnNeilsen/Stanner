@@ -5,7 +5,15 @@ Plan and status: [`ROADMAP.md`](ROADMAP.md). How to run: [`README.md`](README.md
 ## Code
 - **Write no comments.** No comments or docstrings in code, SQL, YAML, TOML, Dockerfile, HTML, CSS, JavaScript or env examples, including linter and tool markers. Put needed explanations in the README.
 - Keep it simple: reuse what's here, then the standard library, then an installed dependency. Add a dependency only when those don't cover it.
-- Non-trivial logic gets a test.
+
+## Testing
+- **Use test-driven development** for every feature and bug fix.
+  1. Write a test for the behavior first.
+  2. Run it and see it fail for the expected reason.
+  3. Write the least code that makes it pass.
+  4. Clean up while all tests stay green.
+- A bug fix starts with a test that reproduces the bug.
+- Documentation and style-only changes need no new test.
 
 ## Development
 - Develop and test locally in Docker.
