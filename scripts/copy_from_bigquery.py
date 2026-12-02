@@ -31,11 +31,14 @@ def main():
         if name == "events":
             db.insert_events(rows)
             expected = len({(r["source"], r["source_id"]) for r in rows})
+        elif name == "artists":
+            db.replace_artists(rows)
+            expected = len(rows)
         else:
             db.load_rows(name, rows, fields, truncate=True)
             expected = len(rows)
         have = db.query(f"SELECT COUNT(*) AS n FROM {name}")[0]["n"]
-        good = have >= expected if name == "events" else have == expected
+        good = have >= expected if name in ("events", "artists") else have == expected
         ok &= good
         print(f"{name:<13} bigquery={expected:>7}  postgres={have:>7}  {'ok' if good else 'MISMATCH'}")
     sys.exit(0 if ok else 1)

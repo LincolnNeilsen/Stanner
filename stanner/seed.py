@@ -77,7 +77,7 @@ def load():
     arts = _load(RAW / "musicbrainz" / "artists.json")
     links = _load(RAW / "musicbrainz" / "links.json")
     follows = config.load_follows()["follow"]
-    db.load_rows("artists", [{**a, "updated_at": ts} for a in arts.values()], db.ARTIST_FIELDS, truncate=True)
+    db.replace_artists([{**a, "updated_at": ts} for a in arts.values()])
     db.load_rows("artist_links", links, db.LINK_FIELDS, truncate=True)
     db.load_rows("seed_follows", [{"mbid": m, "note": arts.get(m, {}).get("name"), "loaded_at": ts}
                                   for m in follows], db.FOLLOW_FIELDS, truncate=True)

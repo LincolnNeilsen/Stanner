@@ -102,8 +102,8 @@ def _recent_failures(key: tuple) -> list[float]:
 
 def _profile_page(errors: dict | None = None, status: int = 200):
     user = current_user()
-    follows = db.query("SELECT mbid, name, kind FROM user_follows WHERE user_id = %(u)s ORDER BY lower(name), mbid",
-                       {"u": user["id"]})
+    follows = db.query("""SELECT f.mbid, a.name, a.kind FROM user_follows f JOIN artists a ON a.id = f.mbid
+                          WHERE f.user_id = %(u)s ORDER BY lower(a.name), f.mbid""", {"u": user["id"]})
     return render_template("profile.html", errors=errors or {}, saved=SAVED.get(request.args.get("saved")),
                            user=user, follows=follows, minimum=MIN_PASSWORD, maximum=MAX_PASSWORD), status
 

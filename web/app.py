@@ -88,8 +88,9 @@ def build_graph():
 
 
 def my_follows() -> list[dict]:
-    return db.query("""SELECT mbid, name, kind, genres, custom_genres FROM user_follows
-                       WHERE user_id = %(u)s ORDER BY created_at""", {"u": auth.current_user()["id"]})
+    return db.query("""SELECT f.mbid, a.name, a.kind, a.genres, f.custom_genres
+                       FROM user_follows f JOIN artists a ON a.id = f.mbid
+                       WHERE f.user_id = %(u)s ORDER BY f.created_at""", {"u": auth.current_user()["id"]})
 
 
 def my_graph() -> dict:
@@ -221,8 +222,12 @@ def follow():
         return jsonify(error="MusicBrainz is busy. Try again in a moment."), 502
     if not artist:
         return jsonify(error="No such artist."), 404
-    db.query("""INSERT INTO user_follows (user_id, mbid, name, kind, genres)
-                VALUES (%(u)s, %(m)s, %(n)s, %(k)s, %(g)s::text[])
+    db.query("""WITH stored AS (
+                  INSERT INTO artists (id, name, mb_name, mbid, kind, genres, updated_at)
+                  VALUES (%(m)s, %(n)s, %(n)s, %(m)s, %(k)s, %(g)s::text[], now())
+                  ON CONFLICT (id) DO NOTHING
+                )
+                INSERT INTO user_follows (user_id, mbid) VALUES (%(u)s, %(m)s)
                 ON CONFLICT DO NOTHING RETURNING mbid""",
              {"u": auth.current_user()["id"], "m": mbid, "n": artist["name"], "k": artist["kind"] or "other",
               "g": list(artist.get("genres") or [])})

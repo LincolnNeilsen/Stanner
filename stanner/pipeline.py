@@ -37,7 +37,7 @@ def refresh_artist_tree(dry_run: bool) -> list[dict]:
     tree = artists_mod.write_cache(arts, links, f["follow"])
     if not dry_run:
         ts = db.now()
-        db.load_rows("artists", [{**a, "updated_at": ts} for a in arts.values()], db.ARTIST_FIELDS, truncate=True)
+        db.replace_artists([{**a, "updated_at": ts} for a in arts.values()])
         db.load_rows("artist_links", links, db.LINK_FIELDS, truncate=True)
         db.load_rows("seed_follows", [{"mbid": m, "note": arts.get(m, {}).get("name"), "loaded_at": ts}
                                       for m in f["follow"]], db.FOLLOW_FIELDS, truncate=True)

@@ -45,6 +45,20 @@ def load_rows(table: str, rows, fields, *, truncate: bool):
         _copy(cur, table, rows, fields)
 
 
+def replace_artists(rows):
+    cols = ", ".join(ARTIST_FIELDS)
+    updates = ", ".join(f"{f} = EXCLUDED.{f}" for f in ARTIST_FIELDS if f != "id")
+    with connect() as c, c.transaction(), c.cursor() as cur:
+        cur.execute("LOCK TABLE user_follows IN SHARE MODE")
+        cur.execute("CREATE TEMP TABLE incoming (LIKE artists) ON COMMIT DROP")
+        _copy(cur, "incoming", rows, ARTIST_FIELDS)
+        cur.execute("""DELETE FROM artists a
+                       WHERE NOT EXISTS (SELECT 1 FROM incoming i WHERE i.id = a.id)
+                         AND NOT EXISTS (SELECT 1 FROM user_follows f WHERE f.mbid = a.id)""")
+        cur.execute(f"INSERT INTO artists ({cols}) SELECT {cols} FROM incoming "
+                    f"ON CONFLICT (id) DO UPDATE SET {updates}")
+
+
 def insert_events(rows) -> int:
     cols = ", ".join(EVENT_FIELDS)
     with connect() as c, c.transaction(), c.cursor() as cur:

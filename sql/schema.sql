@@ -67,16 +67,26 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFA
 
 CREATE TABLE IF NOT EXISTS user_follows (
   user_id bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-  mbid text NOT NULL,
-  name text NOT NULL,
-  kind text NOT NULL,
+  mbid text NOT NULL REFERENCES artists (id),
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, mbid)
 );
 
 ALTER TABLE artists ADD COLUMN IF NOT EXISTS genres text[];
-ALTER TABLE user_follows ADD COLUMN IF NOT EXISTS genres text[];
 ALTER TABLE user_follows ADD COLUMN IF NOT EXISTS custom_genres text[];
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_schema = current_schema() AND table_name = 'user_follows' AND column_name = 'name') THEN
+    INSERT INTO artists (id, name, mb_name, mbid, kind, genres, updated_at)
+    SELECT DISTINCT ON (mbid) mbid, name, name, mbid, kind, genres, now()
+    FROM user_follows ORDER BY mbid, created_at
+    ON CONFLICT (id) DO UPDATE SET genres = COALESCE(NULLIF(artists.genres, '{}'), EXCLUDED.genres);
+    ALTER TABLE user_follows DROP COLUMN name, DROP COLUMN kind, DROP COLUMN genres,
+      ADD CONSTRAINT user_follows_mbid_fkey FOREIGN KEY (mbid) REFERENCES artists (id);
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS user_groups (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

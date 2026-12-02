@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
+import psycopg
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,6 +24,31 @@ GROUP = "22222222-2222-2222-2222-222222222222"
 
 def graph_of(client):
     return client.get("/api/graph").get_json()
+
+
+def add_follow(mbid, name="Group", email=None, genres=None):
+    db.query("""WITH stored AS (
+                  INSERT INTO artists (id, name, kind, genres) VALUES (%(m)s, %(n)s, 'group', %(g)s::text[])
+                  ON CONFLICT (id) DO NOTHING
+                )
+                INSERT INTO user_follows (user_id, mbid)
+                SELECT id, %(m)s FROM users WHERE %(e)s::text IS NULL OR email = %(e)s RETURNING mbid""",
+             {"m": mbid, "n": name, "e": email, "g": genres})
+
+
+def add_follow(mbid, name="Group", email=None, genres=None):
+    db.query("""WITH stored AS (
+                  INSERT INTO artists (id, name, kind, genres) VALUES (%(m)s, %(n)s, 'group', %(g)s::text[])
+                  ON CONFLICT (id) DO NOTHING
+                )
+                INSERT INTO user_follows (user_id, mbid)
+                SELECT id, %(m)s FROM users WHERE %(e)s::text IS NULL OR email = %(e)s RETURNING mbid""",
+             {"m": mbid, "n": name, "e": email, "g": genres})
+
+
+def follow_columns():
+    return {r["column_name"] for r in db.query(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = 'user_follows'")}
 
 
 class Database(TestDatabase):
@@ -65,8 +91,7 @@ class Database(TestDatabase):
         self.assertEqual([(g["name"], g["favorite"], g["members"]) for g in graph_of(client)["groups"]],
                          [("Favorites", True, [])])
         self.assertEqual(client.post("/api/events", json={}).get_json(), [])
-        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
-                    SELECT id, 'g', 'Group', 'group' FROM users WHERE email = 'viewer@example.com' RETURNING mbid""")
+        add_follow("g", email="viewer@example.com")
         graph = client.get("/api/graph").get_json()
         self.assertEqual((graph["seeds"], graph["artists"]["m"]["total"]), (["g"], 1))
 
@@ -163,8 +188,7 @@ class Database(TestDatabase):
         client = web.app.test_client()
         self.assertEqual(client.get("/api/upcoming").status_code, 401)
         register(client, "ahead@example.com")
-        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
-                    SELECT id, 'g', 'Group', 'group' FROM users RETURNING mbid""")
+        add_follow("g")
         found = {k: [e["source_id"] for e in v] for k, v in client.get("/api/upcoming").get_json().items()}
         self.assertEqual(found, {"concerts": ["show-today", "later-show"], "releases": ["out-today", "album-soon"],
                                  "teasers": ["teaser-new", "teaser-week"]})
@@ -182,8 +206,7 @@ class Database(TestDatabase):
         ])
         client = web.app.test_client()
         register(client, "zones@example.com")
-        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
-                    SELECT id, 'g', 'Group', 'group' FROM users RETURNING mbid""")
+        add_follow("g")
         with mock.patch.object(db, "now", return_value=utc(2026, 12, 1, 2)):
             def ahead(tz):
                 found = client.get("/api/upcoming", query_string={"tz": tz}).get_json()["concerts"]
@@ -199,8 +222,7 @@ class Database(TestDatabase):
         client, other = web.app.test_client(), web.app.test_client()
         register(client, "leaving@example.com")
         register(other, "staying@example.com")
-        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
-                    SELECT id, 'g', 'Group', 'group' FROM users RETURNING mbid""")
+        add_follow("g")
         token = client.get("/api/me").get_json()["csrf"]
 
         def delete(**form):
@@ -219,8 +241,7 @@ class Database(TestDatabase):
         client, other = web.app.test_client(), web.app.test_client()
         register(client, "mine@example.com")
         register(other, "theirs@example.com")
-        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
-                    SELECT id, %(m)s, '<b>Group</b>', 'group' FROM users RETURNING mbid""", {"m": GROUP})
+        add_follow(GROUP, "<b>Group</b>")
         page = client.get("/profile").get_data(as_text=True)
         self.assertIn("&lt;b&gt;Group&lt;/b&gt;", page)
         token = client.get("/api/me").get_json()["csrf"]
@@ -234,9 +255,7 @@ class Database(TestDatabase):
         client, other = web.app.test_client(), web.app.test_client()
         register(client, "grouper@example.com")
         register(other, "stranger@example.com")
-        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind, genres)
-                    SELECT id, %(m)s, 'Group', 'group', ARRAY['k-pop'] FROM users
-                    WHERE email = 'grouper@example.com' RETURNING mbid""", {"m": GROUP})
+        add_follow(GROUP, email="grouper@example.com", genres=["k-pop"])
 
         def post(who, path, body, token=True):
             headers = {"X-CSRF-Token": who.get("/api/me").get_json()["csrf"]} if token else {}
@@ -382,12 +401,64 @@ class Database(TestDatabase):
         self.assertEqual(post(mine, "/api/follow", {"mbid": GROUP}), 200)
         self.assertEqual(seen(mine), (["dance-pop"], False, ["dance-pop"]))
 
+    def test_a_followed_artist_is_stored_once_for_everyone(self):
+        one, two = web.app.test_client(), web.app.test_client()
+        register(one, "one@example.com")
+        register(two, "two@example.com")
+
+        def post(who, path):
+            headers = {"X-CSRF-Token": who.get("/api/me").get_json()["csrf"]}
+            return who.post(path, json={"mbid": NEW}, headers=headers).status_code
+
+        found = {"mbid": NEW, "name": "Fresh", "kind": "person", "detail": "", "genres": ["pop"]}
+        with mock.patch.object(musicbrainz, "find", return_value=found) as find:
+            for who in (one, two):
+                self.assertEqual(post(who, "/api/follow"), 200)
+        self.assertEqual(find.call_count, 1)
+        self.assertEqual(db.query("SELECT id, name, kind, genres FROM artists"),
+                         [{"id": NEW, "name": "Fresh", "kind": "person", "genres": ["pop"]}])
+        self.assertEqual(follow_columns(), {"user_id", "mbid", "created_at", "custom_genres"})
+        self.assertIn("Fresh", one.get("/profile").get_data(as_text=True))
+
+        def ingest(*found_ids):
+            arts = {i: {"id": i, "mbid": i, "name": "Walked", "mb_name": "Walked", "kind": "group"}
+                    for i in found_ids}
+            with mock.patch.object(config, "load_follows", return_value={"follow": [GROUP], "overrides": {}}), \
+                    mock.patch.object(musicbrainz, "crawl", return_value=(arts, [], {})), \
+                    mock.patch.object(artists, "write_cache", return_value=[]):
+                pipeline.refresh_artist_tree(False)
+            return {r["id"]: r["name"] for r in db.query("SELECT id, name FROM artists")}
+
+        self.assertEqual(ingest(GROUP), {GROUP: "Walked", NEW: "Fresh"})
+        self.assertEqual(ingest(GROUP, NEW), {GROUP: "Walked", NEW: "Walked"})
+        for who in (one, two):
+            self.assertEqual(post(who, "/api/unfollow"), 200)
+        self.assertEqual(ingest(GROUP), {GROUP: "Walked"})
+
+    def test_copied_follow_columns_move_into_artists(self):
+        register(web.app.test_client(), "old@example.com")
+        db.load_rows("artists", [{"id": GROUP, "name": "Kept", "kind": "group"}], db.ARTIST_FIELDS, truncate=False)
+        with db.connect() as c:
+            c.execute("""ALTER TABLE user_follows DROP CONSTRAINT IF EXISTS user_follows_mbid_fkey,
+                           ADD COLUMN IF NOT EXISTS name text, ADD COLUMN IF NOT EXISTS kind text,
+                           ADD COLUMN IF NOT EXISTS genres text[]""")
+            c.execute("""INSERT INTO user_follows (user_id, mbid, name, kind, genres)
+                         SELECT id, m, 'Copied', 'person', ARRAY['folk'] FROM users, unnest(%s::text[]) AS m""",
+                      [[GROUP, NEW]])
+        db.setup()
+        db.setup()
+        rows = db.query("SELECT id, name, kind, genres FROM artists ORDER BY id")
+        self.assertEqual(rows, [{"id": NEW, "name": "Copied", "kind": "person", "genres": ["folk"]},
+                                {"id": GROUP, "name": "Kept", "kind": "group", "genres": ["folk"]}])
+        self.assertEqual(follow_columns(), {"user_id", "mbid", "created_at", "custom_genres"})
+        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
+            db.query("INSERT INTO user_follows (user_id, mbid) SELECT id, 'unknown' FROM users RETURNING mbid")
+
     def test_home_location_and_calendar(self):
         client = web.app.test_client()
         self.assertEqual(client.get("/calendar.ics").status_code, 302)
         register(client, "home@example.com")
-        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
-                    SELECT id, 'g', 'Group', 'group' FROM users RETURNING mbid""")
+        add_follow("g")
         soon = db.now() + timedelta(days=5)
         place = {"venue": "Hall", "city": "Provo", "lat": 40.2, "lon": -111.7}
         db.insert_events([
