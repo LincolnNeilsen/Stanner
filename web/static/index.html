@@ -68,8 +68,14 @@ input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--lin
 .card header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-bottom: 8px; }
 .card h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 .card .chip button { border: 0; background: none; padding: 0 0 0 6px; color: var(--muted); }
-.card select, .new-group input { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
-.card select { margin-top: 10px; }
+.new-group input { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); max-width: 100%; }
+[data-drag] { cursor: grab; }
+.palette { position: sticky; top: 0; z-index: 5; max-height: 40vh; overflow-y: auto; box-shadow: 0 6px 12px -8px rgba(0,0,0,.4); }
+.palette .chip { font: inherit; font-size: 13px; }
+.palette .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.drop { border-style: dashed; }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.drop [data-place] { margin-top: 10px; }
 .new-group { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
 main { overflow-y: auto; min-height: 0; }
 .wrap { max-width: 1000px; margin: 0 auto; padding: 24px 24px 64px; }
@@ -243,7 +249,7 @@ function nodeHtml(id, rel) {
   const a = A(id), kids = [...new Set(a.children.map(c => c.id))];
   const open = expanded.has(id);
   const ended = rel && rel.ended;
-  let h = `<div class="node${current === id ? " active" : ""}${ended ? " ended" : ""}" data-id="${id}">
+  let h = `<div class="node${current === id ? " active" : ""}${ended ? " ended" : ""}" data-id="${id}"${G.seeds.includes(id) ? ` draggable="true" data-drag="${id}"` : ""}>
     <span class="caret" data-toggle="${kids.length ? id : ""}">${kids.length ? (open ? "▾" : "▸") : ""}</span>
     <span class="nm" title="${esc(a.mb_name)}">${esc(a.name)}</span><span class="ct">${fmt(totalOf(kids.length ? descendants(id) : [id]))}</span></div>`;
   if (open && kids.length) {
@@ -524,17 +530,51 @@ async function changeGroups(path, body) {
   } catch (err) { note.textContent = err.message; }
 }
 
+function addToGroup(groupId, id) {
+  const g = G.groups.find(x => x.id === groupId);
+  if (!g || !G.seeds.includes(id)) return;
+  if (g.members.includes(id)) { $("#group-note").textContent = `${A(id).name} is already in ${g.name}.`; return; }
+  changeGroups("/api/groups/member", { id: groupId, mbid: id, member: true });
+}
+const DRAGGED = "application/x-stanner-artist";
+const zoneOf = e => e.dataTransfer.types.includes(DRAGGED) ? e.target.closest?.("[data-zone]") : null;
+const clearZones = except => document.querySelectorAll(".drop.over").forEach(z => z !== except && z.classList.remove("over"));
+document.addEventListener("dragstart", e => {
+  const from = e.target.closest?.("[data-drag]");
+  if (!from) return;
+  e.dataTransfer.setData(DRAGGED, from.dataset.drag);
+  e.dataTransfer.effectAllowed = "copy";
+});
+document.addEventListener("dragover", e => {
+  const zone = zoneOf(e);
+  clearZones(zone);
+  if (!zone) return;
+  e.preventDefault();
+  zone.classList.add("over");
+});
+document.addEventListener("dragend", () => clearZones());
+document.addEventListener("drop", e => {
+  const zone = zoneOf(e);
+  clearZones();
+  if (!zone) return;
+  e.preventDefault();
+  addToGroup(Number(zone.dataset.zone), e.dataTransfer.getData(DRAGGED));
+});
+
 function renderGroups() {
-  const chip = (id, groupId) => `<span class="chip"><a href="#/a/${id}">${esc(A(id).name)}</a>${groupId
+  const chip = (id, groupId) => `<span class="chip" draggable="true" data-drag="${id}"><a href="#/a/${id}" draggable="false">${esc(A(id).name)}</a>${groupId
     ? `<button data-remove="${id}" data-group="${groupId}" aria-label="Remove ${esc(A(id).name)}">×</button>` : ""}</span>`;
   const mine = G.groups.map(g => {
-    const members = g.members.filter(A).sort(byName), others = G.seeds.filter(id => !g.members.includes(id)).sort(byName);
-    return `<section class="card"><header><h3>${esc(g.name)}</h3><span><a class="btn-link" href="#/g/${g.id}">View feed</a>
+    const members = g.members.filter(A).sort(byName);
+    return `<section class="card drop" data-zone="${g.id}"><header><h3>${esc(g.name)}</h3><span><a class="btn-link" href="#/g/${g.id}">View feed</a>
         <button data-delete="${g.id}">Delete group</button></span></header>
-      <div class="chips">${members.map(id => chip(id, g.id)).join("") || `<span class="hint">No artists in this group yet.</span>`}</div>
-      ${others.length ? `<select data-add="${g.id}" aria-label="Add an artist to ${esc(g.name)}"><option value="">Add an artist…</option>${
-        others.map(id => `<option value="${id}">${esc(A(id).name)}</option>`).join("")}</select>` : ""}</section>`;
+      <div class="chips">${members.map(id => chip(id, g.id)).join("") || `<span class="hint">Drag artists here.</span>`}</div>
+      <button data-place="${g.id}" hidden></button></section>`;
   }).join("");
+  const palette = G.seeds.length ? `<section class="card palette"><header><h3>Your artists</h3>
+      <span class="hint">Drag one onto a group, or click it and then use the group's Add button.</span></header>
+    <div class="chips">${[...G.seeds].sort(byName).map(id =>
+      `<button type="button" class="chip" draggable="true" data-drag="${id}" data-pick="${id}" aria-pressed="false">${esc(A(id).name)}</button>`).join("")}</div></section>` : "";
   const genres = genreGroups().map(([genre, ids]) => `<section class="card"><header><h3>${esc(genre)}</h3>
       <a class="btn-link" href="#/genre/${encodeURIComponent(genre)}">View feed</a></header>
     <div class="chips">${ids.map(id => chip(id)).join("")}</div></section>`).join("");
@@ -543,11 +583,20 @@ function renderGroups() {
     <h1>Groups</h1><div class="sub">Make your own groups of followed artists, or browse them sorted by genre.</div>
     <form class="new-group"><input id="group-name" maxlength="40" required placeholder="New group name" aria-label="New group name"><button>Create group</button></form>
     <div class="err" id="group-note" role="alert"></div>
-    <h2>Your groups</h2>${mine || `<div class="empty">No groups yet.</div>`}
+    <h2>Your groups</h2>${mine ? palette + mine : `<div class="empty">No groups yet. Create one, then drag artists into it.</div>`}
     <h2>By genre</h2>${genres || `<div class="empty">Follow an artist to see genres here.</div>`}`;
   $(".new-group").onsubmit = e => { e.preventDefault(); changeGroups("/api/groups", { name: $("#group-name").value }); };
-  $("#view").querySelectorAll("[data-add]").forEach(s => s.onchange = () => s.value
-    && changeGroups("/api/groups/member", { id: Number(s.dataset.add), mbid: s.value, member: true }));
+  let picked = null;
+  $("#view").querySelectorAll("[data-pick]").forEach(b => b.onclick = () => {
+    picked = picked === b.dataset.pick ? null : b.dataset.pick;
+    $("#view").querySelectorAll("[data-pick]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.pick === picked)));
+    $("#view").querySelectorAll("[data-place]").forEach(add => {
+      const g = G.groups.find(x => x.id === Number(add.dataset.place));
+      add.hidden = !picked || g.members.includes(picked);
+      if (!add.hidden) add.textContent = `Add ${A(picked).name} here`;
+    });
+  });
+  $("#view").querySelectorAll("[data-place]").forEach(b => b.onclick = () => addToGroup(Number(b.dataset.place), picked));
   $("#view").querySelectorAll("[data-remove]").forEach(b => b.onclick = () =>
     changeGroups("/api/groups/member", { id: Number(b.dataset.group), mbid: b.dataset.remove, member: false }));
   $("#view").querySelectorAll("[data-delete]").forEach(b => b.onclick = () => {
