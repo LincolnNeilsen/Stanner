@@ -96,6 +96,11 @@ button:hover { border-color: var(--accent); }
 .pill.concert { color: var(--concert); }
 .more { padding: 12px; text-align: center; border-top: 1px solid var(--line); }
 .empty, .loading { padding: 24px; text-align: center; color: var(--muted); }
+.loading::before, .busy::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px;
+  border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+.results li.loading { justify-content: center; gap: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loading::before, .busy::before { animation-duration: 3s; } }
 table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 13px; }
 th, td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); }
 th { color: var(--muted); font-weight: 600; border-top: 0; }
@@ -167,6 +172,8 @@ function followButton(host, id, following, after) {
   label();
   b.onclick = async () => {
     b.disabled = true;
+    b.classList.add("busy");
+    b.textContent = following ? "Unfollowing…" : "Following…";
     try {
       const { csrf } = await me;
       await api(following ? "/api/unfollow" : "/api/follow", { mbid: id }, { "X-CSRF-Token": csrf });
@@ -176,6 +183,7 @@ function followButton(host, id, following, after) {
       after();
     } catch (err) { b.insertAdjacentHTML("afterend", `<span class="err" role="alert"> ${esc(err.message)}</span>`); }
     b.disabled = false;
+    b.classList.remove("busy");
     label();
   };
   host.append(b);
@@ -193,7 +201,9 @@ function renderAdd() {
     e.preventDefault();
     const q = $("#q").value.trim();
     if (q.length < 2) return;
-    list.innerHTML = `<li class="loading">Searching…</li>`;
+    list.innerHTML = `<li class="loading" role="status">Searching…</li>`;
+    const waiting = list.firstElementChild;
+    const slow = setTimeout(() => { waiting.textContent = "Still trying. MusicBrainz is slow to answer…"; }, 4000);
     try {
       const found = await api(`/api/search?q=${encodeURIComponent(q)}`);
       list.innerHTML = found.length ? "" : `<li class="empty">No artists found.</li>`;
@@ -204,6 +214,7 @@ function renderAdd() {
         list.append(li);
       }
     } catch (err) { list.innerHTML = `<li class="err">${esc(err.message)}</li>`; }
+    finally { clearTimeout(slow); }
   };
 }
 
@@ -453,11 +464,12 @@ async function saveHome(body) {
 }
 async function homeControls() {
   const locate = $("#locate"), forget = $("#forget"), note = $("#place");
-  const say = text => { note.textContent = text; };
+  const say = text => { note.classList.remove("busy"); note.textContent = text; };
   const failed = err => say(`Could not save your location: ${err.message}`);
   locate.onclick = () => {
     if (!navigator.geolocation) return say("This browser cannot share a location.");
     say("Waiting for your browser…");
+    note.classList.add("busy");
     navigator.geolocation.getCurrentPosition(
       p => saveHome({ lat: p.coords.latitude, lon: p.coords.longitude }).catch(failed),
       err => say(`Location not shared: ${err.message}`), { timeout: 15000 });

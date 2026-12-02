@@ -1,5 +1,6 @@
 import logging
 import re
+import time
 from functools import lru_cache
 
 import requests
@@ -19,7 +20,7 @@ _HANDLE_RX = re.compile(r"youtube\.com/(@[\w.\-]+|user/[\w.\-]+|c/[\w.\-]+)")
 
 
 _RETRY = {"retries": 8, "backoff": 3}
-_QUICK = {"retries": 1, "backoff": 1}
+SEARCH_RETRIES, RETRY_PAUSE = 3, 1.0
 _LUCENE = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
 warnings: list[str] = []
 log = logging.getLogger(__name__)
@@ -51,9 +52,21 @@ def _summary(a: dict) -> dict:
             "detail": ", ".join(x for x in (a.get("disambiguation"), area) if x)}
 
 
+def _quick(url: str, params: dict, **options):
+    for attempt in range(SEARCH_RETRIES + 1):
+        try:
+            return get(url, params=params, limiter=_limit, retries=0, timeout=10, **options)
+        except requests.RequestException as e:
+            status = getattr(e.response, "status_code", None)
+            if attempt == SEARCH_RETRIES or (status and status < 500 and status != 429):
+                raise
+            log.warning("musicbrainz: attempt %s failed, trying again: %s", attempt + 1, reason(e))
+            time.sleep(RETRY_PAUSE * (attempt + 1))
+
+
 @lru_cache(maxsize=1)
 def genre_names() -> frozenset:
-    r = get(f"{API}/genre/all", params={"fmt": "txt"}, limiter=_limit, **_QUICK)
+    r = _quick(f"{API}/genre/all", {"fmt": "txt"})
     return frozenset(r.text.splitlines())
 
 
@@ -65,7 +78,7 @@ def _top_genres(tags: list, known: frozenset) -> list[str]:
 @lru_cache(maxsize=256)
 def _matches(text: str) -> tuple[dict, ...]:
     query = _LUCENE.sub(r"\\\1", text.lower())
-    d = get(f"{API}/artist", params={"query": query, "limit": 15, "fmt": "json"}, limiter=_limit, **_QUICK).json()
+    d = _quick(f"{API}/artist", {"query": query, "limit": 15, "fmt": "json"}).json()
     return tuple({**_summary(a), "tags": a.get("tags") or []} for a in d.get("artists", []))
 
 
@@ -81,7 +94,7 @@ def search(text: str) -> tuple[dict, ...]:
 
 
 def find(mbid: str) -> dict | None:
-    r = get(f"{API}/artist/{mbid}", params={"inc": "aliases", "fmt": "json"}, limiter=_limit, ok404=True, **_QUICK)
+    r = _quick(f"{API}/artist/{mbid}", {"inc": "aliases", "fmt": "json"}, ok404=True)
     return _summary(r.json()) if r is not None else None
 
 

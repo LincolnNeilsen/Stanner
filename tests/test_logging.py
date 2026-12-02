@@ -37,6 +37,29 @@ class Logging(unittest.TestCase):
         self.assertIn("KeyError", text)
 
 
+class SearchRetries(unittest.TestCase):
+    def attempt(self, *replies):
+        with mock.patch.object(musicbrainz, "get", side_effect=replies) as get, \
+                mock.patch.object(musicbrainz.time, "sleep") as sleep:
+            try:
+                result = musicbrainz._quick("https://mb.test", {})
+            except requests.RequestException as e:
+                result = e
+        return result, get.call_count, [c.args[0] for c in sleep.call_args_list]
+
+    def test_busy_service_is_retried_with_pauses(self):
+        busy = requests.exceptions.RetryError("too many 503 error responses")
+        with self.assertLogs("stanner", logging.WARNING):
+            self.assertEqual(self.attempt(busy, busy, "ok"), ("ok", 3, [1.0, 2.0]))
+            self.assertEqual(self.attempt(*[busy] * 4), (busy, 4, [1.0, 2.0, 3.0]))
+
+    def test_a_bad_request_is_not_retried(self):
+        response = requests.Response()
+        response.status_code = 400
+        bad = requests.HTTPError("400", response=response)
+        self.assertEqual(self.attempt(bad), (bad, 1, []))
+
+
 class SearchGenres(unittest.TestCase):
     def setUp(self):
         for cached in (musicbrainz._matches, musicbrainz.genre_names):
@@ -57,8 +80,8 @@ class SearchGenres(unittest.TestCase):
 
     def test_search_still_works_without_the_genre_list(self):
         down = requests.ConnectionError("down")
-        with mock.patch.object(musicbrainz, "get", side_effect=[self.found, down, self.genres]), \
-                self.assertLogs("stanner", logging.WARNING):
+        with mock.patch.object(musicbrainz, "get", side_effect=[self.found, *[down] * 4]), \
+                mock.patch.object(musicbrainz.time, "sleep"), self.assertLogs("stanner", logging.WARNING):
             self.assertEqual(musicbrainz.search("bigbang")[0]["genres"], [])
         with mock.patch.object(musicbrainz, "get", side_effect=[self.genres]):
             self.assertEqual(musicbrainz.search("bigbang")[0]["genres"], ["k-pop", "hip hop"])

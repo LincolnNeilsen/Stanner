@@ -46,11 +46,11 @@ class RateLimiter:
 
 
 def get(url, *, params=None, headers=None, limiter: RateLimiter | None = None, ok404=False,
-        retries: int = 4, backoff: float = 2):
+        retries: int = 4, backoff: float = 2, timeout: float = 30):
     if limiter:
         limiter.wait()
     try:
-        r = session(retries, backoff).get(url, params=params, headers=headers, timeout=30)
+        r = session(retries, backoff).get(url, params=params, headers=headers, timeout=timeout)
         if ok404 and r.status_code == 404:
             return None
         r.raise_for_status()
