@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Privacy policy | Stanner{% endblock %}
+{% block content %}
+<article class="doc">
+  <h1>Privacy policy</h1>
+  <p>Last updated December 2, 2026. Stanner is a non-commercial artist tracker.</p>
+
+  <h2>What we store about you</h2>
+  <ul>
+    <li>Your email address and a salted hash of your password. The password itself is not stored.</li>
+    <li>The artists you follow.</li>
+    <li>Your location, only if you choose to share it. It is rounded to about 10 km and used to rank concerts by distance. You can remove it on the concerts page.</li>
+    <li>A signed cookie that keeps you logged in for up to 14 days. There are no advertising or analytics cookies.</li>
+    <li>Your network address and email are held in memory for 15 minutes after a failed password attempt, to limit guessing. The web server's request log also records network addresses.</li>
+  </ul>
+
+  <h2>What we do with it</h2>
+  <p>It is used only to run your account and build your feed. We do not sell it or use it for advertising.</p>
+
+  <h2>Outside services</h2>
+  <ul>
+    <li>Artist searches are sent to <a href="https://musicbrainz.org">MusicBrainz</a>. Your email is not sent with them.</li>
+    <li>Releases, videos and concerts come from MusicBrainz, YouTube, setlist.fm, Ticketmaster and JamBase. Requests to them name artists, not users.</li>
+    <li>Stanner uses YouTube API Services. By using Stanner you agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>. See the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</li>
+    <li>Video thumbnails load from YouTube, so Google receives your network address when your browser shows them.</li>
+    <li>Ticket and event links lead to other sites with their own policies. Some ticket links are affiliate links supplied by JamBase.</li>
+  </ul>
+
+  <h2>Deleting your data</h2>
+  <p>Delete your account from the Account page after logging in. Your email, password hash, followed artists and location are removed at once. Public artist information stays. The list of artists to collect data for no longer includes your follows after its next update.</p>
+  <p>Stored YouTube data is refreshed or deleted within 30 days.</p>
+
+  <h2>Questions</h2>
+  <p>Open an issue on the <a href="https://github.com/LincolnNeilsen/Stanner/issues">project page</a>. Issues are public, so leave out personal details.</p>
+</article>
+{% endblock %}

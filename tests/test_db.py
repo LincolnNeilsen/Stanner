@@ -187,6 +187,26 @@ class Database(TestDatabase):
             self.assertEqual(ahead("UTC"), [])
             self.assertEqual(ahead("Not/AZone'; --"), [])
 
+    def test_account_deletion_removes_the_user_and_follows(self):
+        client, other = web.app.test_client(), web.app.test_client()
+        register(client, "leaving@example.com")
+        register(other, "staying@example.com")
+        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
+                    SELECT id, 'g', 'Group', 'group' FROM users RETURNING mbid""")
+        token = client.get("/api/me").get_json()["csrf"]
+
+        def delete(**form):
+            return client.post("/account/delete", data=form).status_code
+
+        self.assertEqual(client.get("/privacy").status_code, 200)
+        self.assertEqual(client.get("/account").status_code, 200)
+        self.assertEqual(delete(password=PASSWORD), 400)
+        self.assertEqual(delete(csrf=token, password="wrong-password"), 401)
+        self.assertEqual(delete(csrf=token, password=PASSWORD), 302)
+        self.assertEqual(client.get("/api/me").status_code, 401)
+        self.assertEqual([r["email"] for r in db.query("SELECT email FROM users")], ["staying@example.com"])
+        self.assertEqual(db.query("SELECT COUNT(*) AS n FROM user_follows")[0]["n"], 1)
+
     def test_youtube_rows_are_refreshed_or_deleted(self):
         old = db.now() - timedelta(days=40)
 

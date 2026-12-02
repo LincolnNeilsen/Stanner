@@ -52,7 +52,7 @@ Rules:
 - Ticketmaster: refresh listings, link to the event page, remove content within 24 hours on request.
 - JamBase: calls are capped below the free limit, with their credit and unmodified ticket links; delete stored data within 30 days of leaving.
 - Before charging or showing ads: contact Ticketmaster and MetaBrainz.
-- Before public sign-up: privacy policy and account deletion (phase 4).
+- Keep the privacy policy (`/privacy`) true when data handling changes.
 
 ## Phases
 Each phase ends with a check. Don't start the next until it passes.
@@ -99,7 +99,7 @@ Each phase ends with a check. Don't start the next until it passes.
 ### 4. Multi-user app (Wed to Thu morning)
 - [x] `users`, `user_follows`; artist search (MusicBrainz) and follow / unfollow.
 - [x] Landing page, register, log in, log out (email and password in Postgres, `web/auth.py`), replaceable by Cognito.
-- [ ] Privacy policy and account deletion before public sign-up.
+- [x] Privacy policy and account deletion before public sign-up.
 - [ ] Limit pipeline status and error text to an admin account.
 - [x] Pipeline follows the union of `follows.toml` and `user_follows`. New follows fill in on the next ingest run. Cap follows per user.
 - [x] Per-user feed and upcoming concerts.

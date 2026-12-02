@@ -31,7 +31,7 @@ Plan and status: [`ROADMAP.md`](ROADMAP.md). How to run: [`README.md`](README.md
 - SeatGeek is on hold until its terms are read. Whether to keep setlist.fm is undecided.
 - Each source stays in its own module and tags its rows, so it can be switched off.
 - YouTube data must be refreshed or deleted within 30 days (`python -m stanner refresh-youtube`, at least weekly).
-- Before public sign-up: privacy policy and account deletion.
+- Update the privacy policy when what is stored or shared changes.
 
 ## AWS
 - Deferred until asked. Create no AWS resources before then.

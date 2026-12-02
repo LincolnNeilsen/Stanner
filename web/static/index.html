@@ -34,7 +34,7 @@ aside { background: var(--panel); border-right: 1px solid var(--line); display: 
 .results li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .results .meta { font-size: 13px; color: var(--muted); }
 .add input { width: 100%; max-width: 420px; padding: 8px 10px; font: inherit; }
-.credit { padding: 0 24px 24px; font-size: 12px; }
+.credit { padding: 0 24px 24px; font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
 .month { margin: 22px 0 8px; font-size: 15px; }
 .toolbar select { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); max-width: 220px; }
 .problem { font-size: 12px; overflow-wrap: anywhere; margin: 8px 0 0; }
@@ -120,11 +120,11 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     <div class="search"><input type="search" id="find" placeholder="Filter your artists…" aria-label="Filter your artists" autocomplete="off"></div>
     <div class="tree" id="tree"><div class="loading">Loading artists…</div></div>
     <form class="account" method="post" action="/logout">
-      <span id="who"></span><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
+      <span id="who"></span><a href="/account">Account</a><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
     </form>
   </aside>
   <main><div class="wrap" id="view"><div class="loading">Loading…</div></div>
-    <footer class="credit"><a href="https://www.jambase.com" target="_blank" rel="nofollow noopener">Concert data by JamBase</a></footer></main>
+    <footer class="credit"><a href="https://www.jambase.com" target="_blank" rel="nofollow noopener">Concert data by JamBase</a><a href="/privacy">Privacy</a><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a></footer></main>
 </div>
 <script>
 const TYPES = ["release", "announcement", "video", "concert"];

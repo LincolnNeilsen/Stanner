@@ -192,6 +192,11 @@ def unfollow():
     return jsonify(ok=True)
 
 
+@app.get("/privacy")
+def privacy():
+    return render_template("privacy.html")
+
+
 @app.get("/api/upcoming")
 @login_required
 def upcoming_events():

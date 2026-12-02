@@ -70,6 +70,8 @@ docker compose run --rm app python -m stanner run musicbrainz youtube setlistfm
 
 **Upcoming concerts** lists shows from today onward, filtered by text, artist and country. **Upcoming releases** lists dated releases from today onward and official teasers from the last 30 days. "Today" follows the browser's time zone.
 
+**Account** (bottom of the sidebar) deletes the account after a password check. The privacy policy is at `/privacy`.
+
 Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts, upcoming events, and pipeline status.
 
 ## YouTube 30-day refresh

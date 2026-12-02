@@ -86,6 +86,40 @@ def _form_page(template: str, error: str | None = None, status: int = 200):
     return render_template(template, error=error, email=request.form.get("email", "")), status
 
 
+def _recent_failures(key: tuple) -> list[float]:
+    now = time.monotonic()
+    return [t for t in _failures.get(key, []) if now - t < WINDOW]
+
+
+def _account_page(error: str | None = None, status: int = 200):
+    return render_template("account.html", error=error, email=current_user()["email"]), status
+
+
+@bp.get("/account")
+@login_required
+def account():
+    return _account_page()
+
+
+@bp.post("/account/delete")
+@login_required
+def delete_account():
+    check_csrf()
+    user = current_user()
+    key = (request.remote_addr, user["email"])
+    recent = _recent_failures(key)
+    if len(recent) >= MAX_FAILURES:
+        return _account_page("Too many attempts. Try again in 15 minutes.", 429)
+    stored = db.query("SELECT password_hash FROM users WHERE id = %(id)s", {"id": user["id"]})
+    if not check_password_hash(stored[0]["password_hash"], request.form.get("password", "")[:MAX_PASSWORD + 1]):
+        _failures[key] = recent + [time.monotonic()]
+        return _account_page("Wrong password. Your account was not deleted.", 401)
+    db.query("DELETE FROM users WHERE id = %(id)s RETURNING id", {"id": user["id"]})
+    _failures.pop(key, None)
+    session.clear()
+    return redirect(url_for("landing"))
+
+
 @bp.route("/register", methods=["GET", "POST"])
 def register():
     if current_user():
@@ -119,14 +153,14 @@ def login():
     check_csrf()
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")[:MAX_PASSWORD + 1]
-    key, now = (request.remote_addr, email), time.monotonic()
-    recent = [t for t in _failures.get(key, []) if now - t < WINDOW]
+    key = (request.remote_addr, email)
+    recent = _recent_failures(key)
     if len(recent) >= MAX_FAILURES:
         return _form_page("login.html", "Too many attempts. Try again in 15 minutes.", 429)
     rows = db.query("SELECT id, password_hash FROM users WHERE email = %(e)s", {"e": email})
     ok = check_password_hash(rows[0]["password_hash"] if rows else _DUMMY_HASH, password)
     if not (rows and ok):
-        _failures[key] = recent + [now]
+        _failures[key] = recent + [time.monotonic()]
         return _form_page("login.html", "Wrong email or password.", 401)
     _failures.pop(key, None)
     _sign_in(rows[0]["id"])
