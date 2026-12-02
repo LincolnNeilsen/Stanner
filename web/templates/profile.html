@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Profile | Stanner{% endblock %}
+{% block nav %}
+<a class="btn plain" href="{{ url_for('dashboard') }}">Back to dashboard</a>
+{% endblock %}
+{% block content %}
+<div class="profile">
+  <div class="auth">
+    <h1>Your profile</h1>
+    <p>Signed in as {{ user.email }}.</p>
+    {% if saved %}<p class="notice" role="status">{{ saved }}</p>{% endif %}
+  </div>
+
+  <section class="auth">
+    <h2>Preferences</h2>
+    <form method="post" action="{{ url_for('auth.save_preferences') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Distance units
+        <select name="units">
+          <option value="km" {% if user.units == "km" %}selected{% endif %}>Kilometers</option>
+          <option value="mi" {% if user.units == "mi" %}selected{% endif %}>Miles</option>
+        </select></label>
+      <label>Sort concerts by
+        <select name="concert_order">
+          <option value="date" {% if user.concert_order == "date" %}selected{% endif %}>Date</option>
+          <option value="best" {% if user.concert_order == "best" %}selected{% endif %}>Best for you</option>
+        </select></label>
+      <button class="btn">Save preferences</button>
+    </form>
+  </section>
+
+  <section class="auth">
+    <h2>Location</h2>
+    {% if user.home_lat is not none %}
+    <p class="hint">A location is saved, rounded to about 10 km. It is used to rank concerts by distance.</p>
+    <form method="post" action="{{ url_for('auth.remove_location') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn plain">Remove saved location</button>
+    </form>
+    {% else %}
+    <p class="hint">No location saved. Share it from <a href="{{ url_for('dashboard') }}#/concerts">Upcoming concerts</a>.</p>
+    {% endif %}
+  </section>
+
+  <section class="auth">
+    <h2>Artists you follow ({{ follows|length }})</h2>
+    {% if follows %}
+    <ul class="follows">
+      {% for artist in follows %}
+      <li>
+        <span>{{ artist.name }} <span class="hint">{{ artist.kind }}</span></span>
+        <form method="post" action="{{ url_for('auth.remove_follow') }}">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="mbid" value="{{ artist.mbid }}">
+          <button class="btn plain small" aria-label="Unfollow {{ artist.name }}">Unfollow</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="hint">You don't follow anyone yet. <a href="{{ url_for('dashboard') }}#/add">Add artists</a>.</p>
+    {% endif %}
+  </section>
+
+  <section class="auth">
+    <h2>Change password</h2>
+    {% if errors.password %}<p class="error" role="alert">{{ errors.password }}</p>{% endif %}
+    <form method="post" action="{{ url_for('auth.change_password') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Current password
+        <input type="password" name="password" autocomplete="current-password" maxlength="{{ maximum }}" required></label>
+      <label>New password <span class="hint">(at least {{ minimum }} characters)</span>
+        <input type="password" name="new" autocomplete="new-password" minlength="{{ minimum }}" maxlength="{{ maximum }}" required></label>
+      <label>Confirm new password
+        <input type="password" name="confirm" autocomplete="new-password" minlength="{{ minimum }}" maxlength="{{ maximum }}" required></label>
+      <button class="btn">Change password</button>
+    </form>
+  </section>
+
+  <section class="auth">
+    <h2>Delete profile</h2>
+    <p class="hint">This removes your email, password hash, followed artists, groups, preferences and saved location. It cannot be undone.</p>
+    {% if errors.delete %}<p class="error" role="alert">{{ errors.delete }}</p>{% endif %}
+    <form method="post" action="{{ url_for('auth.delete_account') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" maxlength="{{ maximum }}" required></label>
+      <button class="btn danger">Delete my profile</button>
+    </form>
+    <p class="alt"><a href="{{ url_for('privacy') }}">Privacy policy</a></p>
+  </section>
+</div>
+{% endblock %}

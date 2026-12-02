@@ -27,7 +27,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--line)
   border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); padding: 9px 18px; }
 .btn.plain { background: transparent; color: var(--text); border-color: var(--line); }
 .btn:hover { filter: brightness(1.08); }
-a:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .hero { padding: 56px 0 40px; max-width: 640px; }
 .hero h1 { font-size: clamp(32px, 7vw, 52px); line-height: 1.1; margin: 0 0 16px; }
 .hero p { color: var(--muted); font-size: 18px; margin: 0 0 28px; }
@@ -51,6 +51,12 @@ input { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; font: 
 .follows li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .follows li > span { min-width: 0; overflow-wrap: anywhere; }
 .auth .btn.small { width: auto; margin: 0; padding: 5px 12px; font-size: 14px; }
+.profile .auth { margin: 16px auto; }
+.profile h2 { font-size: 18px; margin: 0 0 12px; }
+.profile .follows { margin: 0; }
+select { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; font: inherit; font-weight: 400;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+.notice { border: 1px solid var(--release); color: var(--release); border-radius: 8px; padding: 9px 12px; margin: 0; font-size: 14px; }
 .alt { text-align: center; color: var(--muted); font-size: 14px; margin: 18px 0 0; }
 </style>
 </head>

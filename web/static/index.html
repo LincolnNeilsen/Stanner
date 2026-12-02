@@ -143,7 +143,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     <label class="toggle sort"><input type="checkbox" id="by-genre"> Sort by genre</label>
     <div class="tree" id="tree"><div class="loading">Loading artists…</div></div>
     <form class="account" method="post" action="/logout">
-      <span id="who"></span><a href="/account" title="Account and followed artists">Account</a><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
+      <span id="who"></span><a href="/profile" title="Preferences and followed artists">Profile</a><input type="hidden" name="csrf" id="csrf"><button>Log out</button>
     </form>
   </aside>
   <main><div class="wrap" id="view"><div class="loading">Loading…</div></div>
@@ -325,7 +325,7 @@ function eventHtml(e, showArtist) {
   bits.push(esc(SOURCES[e.source] || e.source));
   for (const other of e.also || []) bits.push(link(other.url, other.source, `also on ${esc(SOURCES[other.source] || other.source)}`));
   if (p.price_min) bits.push(esc(money(p)));
-  if (e.km != null) bits.push(`${fmt(e.km)} km away`);
+  if (e.km != null) bits.push(`${fmt(UNITS === "mi" ? Math.round(e.km * 0.621371) : e.km)} ${UNITS} away`);
   if (e.best != null) bits.push(`<a href="/calendar.ics?${esc(new URLSearchParams({ source: e.source, id: e.source_id, tz: TZ }))}">Add to calendar</a>`);
   const place = [p.venue, p.city, p.country].filter(Boolean).join(", ");
   if (place) bits.push(esc(place));
@@ -482,7 +482,7 @@ async function upcomingPage(title, sub, draw) {
   } catch (err) { if (host.isConnected) host.innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
 }
 
-let concertOrder = "date";
+let concertOrder = null;
 async function saveHome(body) {
   const { csrf } = await me;
   await api("/api/home", body, { "X-CSRF-Token": csrf });
@@ -504,7 +504,8 @@ async function homeControls() {
   };
   forget.onclick = () => saveHome({ clear: true }).catch(failed);
   try {
-    const { home } = await me;
+    const { home, order } = await me;
+    if (!concertOrder && $("#order")) $("#order").value = order;
     forget.hidden = !home;
     locate.textContent = home ? "Update my location" : "Use my location";
     if ($("#order")) $("#order").dispatchEvent(new Event("input"));
@@ -619,7 +620,8 @@ const renderConcerts = () => upcomingPage("Upcoming concerts", "Shows from today
     <div class="toolbar"><button id="locate">Use my location</button><button id="forget" hidden>Forget my location</button>
       <a class="btn-link" href="/calendar.ics?tz=${encodeURIComponent(TZ)}">Download all (.ics)</a></div>
     <div class="sub" id="place" aria-live="polite"></div><div class="sub" id="count" aria-live="polite"></div><div id="shows"></div>`;
-  $("#order").value = concertOrder;
+  $("#order").value = concertOrder || "date";
+  $("#order").onchange = e => { concertOrder = e.target.value; };
   homeControls();
   const apply = () => {
     const text = $("#where").value.trim().toLowerCase(), artist = $("#who-plays").value, country = $("#country").value;
@@ -628,9 +630,9 @@ const renderConcerts = () => upcomingPage("Upcoming concerts", "Shows from today
     const unplaced = $("#order").value === "best" && !$("#forget").hidden ? rows.filter(e => e.km == null).length : 0;
     $("#count").textContent = `${fmt(rows.length)} show${rows.length === 1 ? "" : "s"}`
       + (unplaced ? ` · ${fmt(unplaced)} without a venue location, ranked as average distance` : "");
-    concertOrder = $("#order").value;
+    const sort = $("#order").value;
     $("#shows").innerHTML = !rows.length ? `<div class="empty">No shows match.</div>`
-      : concertOrder === "date" ? byMonth(rows)
+      : sort === "date" ? byMonth(rows)
       : `<div class="list">${[...rows].sort((a, b) => a.best - b.best).map(r => eventHtml(r, true)).join("")}</div>`;
   };
   host.querySelectorAll("input, select").forEach(el => el.oninput = apply);
@@ -660,10 +662,11 @@ function route() {
   $("main").scrollTop = 0; window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
-me.then(m => { $("#who").textContent = m.email; $("#who").title = m.email; $("#csrf").value = m.csrf; });
+let UNITS = "km";
+me.then(m => { UNITS = m.units; $("#who").textContent = m.email; $("#who").title = m.email; $("#csrf").value = m.csrf; });
 
 (async () => {
-  try { G = await api("/api/graph"); route(); }
+  try { [G] = await Promise.all([api("/api/graph"), me]); route(); }
   catch (err) { $("#view").innerHTML = `<div class="empty err">Could not load data: ${esc(err.message)}<br>Is the database running and set up?</div>`; $("#tree").innerHTML = ""; }
 })();
 </script>

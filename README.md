@@ -85,7 +85,7 @@ docker compose run --rm app python -m stanner run musicbrainz youtube setlistfm
 
 **Sort by best for you** gives each show a score where lower is better: one point for every 50 km from home, 100 in ticket price, or 365 days of waiting, so distance counts far more than price, and date least. A missing distance or price counts as typical (the median of the others), so it neither helps nor hurts. Prices in a less common currency count as missing. Cancelled shows go last. Home is the browser's location, only if shared, rounded to about 10 km. Distance and price appear only where a source supplies them; JamBase rows gain them at their next weekly refresh, and its prices are often empty. **Upcoming releases** lists dated releases from today onward and official teasers from the last 30 days. "Today" follows the browser's time zone.
 
-**Account** (bottom of the sidebar) lists followed artists with an **Unfollow** button for each, and deletes the account after a password check. The privacy policy is at `/privacy`.
+**Profile** (bottom of the sidebar, `/profile`) sets distance units (kilometers or miles) and the default concert sort, removes the saved location, lists followed artists with an **Unfollow** button for each, changes the password (which logs out other devices) and deletes the account after a password check. The privacy policy is at `/privacy`.
 
 ## YouTube 30-day refresh
 YouTube's terms require stored API data to be refreshed or deleted within 30 days. Run this at least weekly:

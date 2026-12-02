@@ -175,7 +175,8 @@ def dashboard():
 @login_required
 def me():
     user = auth.current_user()
-    return jsonify(email=user["email"], csrf=auth.csrf_token(), home=user["home_lat"] is not None)
+    return jsonify(email=user["email"], csrf=auth.csrf_token(), home=user["home_lat"] is not None,
+                   units=user["units"], order=user["concert_order"])
 
 
 @app.get("/api/graph")

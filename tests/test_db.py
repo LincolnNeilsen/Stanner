@@ -198,10 +198,10 @@ class Database(TestDatabase):
         token = client.get("/api/me").get_json()["csrf"]
 
         def delete(**form):
-            return client.post("/account/delete", data=form).status_code
+            return client.post("/profile/delete", data=form).status_code
 
         self.assertEqual(client.get("/privacy").status_code, 200)
-        self.assertEqual(client.get("/account").status_code, 200)
+        self.assertEqual(client.get("/profile").status_code, 200)
         self.assertEqual(delete(password=PASSWORD), 400)
         self.assertEqual(delete(csrf=token, password="wrong-password"), 401)
         self.assertEqual(delete(csrf=token, password=PASSWORD), 302)
@@ -215,12 +215,12 @@ class Database(TestDatabase):
         register(other, "theirs@example.com")
         db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
                     SELECT id, %(m)s, '<b>Group</b>', 'group' FROM users RETURNING mbid""", {"m": GROUP})
-        page = client.get("/account").get_data(as_text=True)
+        page = client.get("/profile").get_data(as_text=True)
         self.assertIn("&lt;b&gt;Group&lt;/b&gt;", page)
         token = client.get("/api/me").get_json()["csrf"]
-        self.assertEqual(client.post("/account/unfollow", data={"mbid": GROUP}).status_code, 400)
-        self.assertEqual(client.post("/account/unfollow", data={"mbid": GROUP, "csrf": token}).status_code, 302)
-        self.assertIn("Artists you follow (0)", client.get("/account").get_data(as_text=True))
+        self.assertEqual(client.post("/profile/unfollow", data={"mbid": GROUP}).status_code, 400)
+        self.assertEqual(client.post("/profile/unfollow", data={"mbid": GROUP, "csrf": token}).status_code, 302)
+        self.assertIn("Artists you follow (0)", client.get("/profile").get_data(as_text=True))
         left = db.query("SELECT u.email FROM user_follows f JOIN users u ON u.id = f.user_id")
         self.assertEqual([r["email"] for r in left], ["theirs@example.com"])
 
@@ -257,6 +257,46 @@ class Database(TestDatabase):
         self.assertEqual(client.get("/api/graph").get_json()["groups"][0]["members"], [])
         self.assertEqual(post(client, "/api/groups/delete", {"id": gid}).status_code, 200)
         self.assertEqual(client.get("/api/graph").get_json()["groups"], [])
+
+    def test_profile_preferences_and_password(self):
+        client, laptop = web.app.test_client(), web.app.test_client()
+        register(client, "prefs@example.com")
+        token = client.get("/api/me").get_json()["csrf"]
+        laptop.get("/login")
+        with laptop.session_transaction() as s:
+            laptop_token = s["csrf"]
+        laptop.post("/login", data={"csrf": laptop_token, "email": "prefs@example.com", "password": PASSWORD})
+        self.assertEqual(laptop.get("/api/me").status_code, 200)
+
+        def post(path, **form):
+            return client.post(path, data={"csrf": token, **form}).status_code
+
+        self.assertEqual(client.post("/profile/preferences", data={"units": "mi"}).status_code, 400)
+        self.assertEqual(post("/profile/preferences", units="furlongs", concert_order="best"), 400)
+        self.assertEqual(post("/profile/preferences", units="mi", concert_order="best"), 302)
+        me = client.get("/api/me").get_json()
+        self.assertEqual((me["units"], me["order"]), ("mi", "best"))
+
+        db.query("UPDATE users SET home_lat = 40.2, home_lon = -111.7 RETURNING id")
+        self.assertEqual(post("/profile/location/remove"), 302)
+        self.assertFalse(client.get("/api/me").get_json()["home"])
+
+        new = "another-long-password"
+        self.assertEqual(post("/profile/password", password=PASSWORD, new="short", confirm="short"), 400)
+        self.assertEqual(post("/profile/password", password=PASSWORD, new=new, confirm=new + "x"), 400)
+        self.assertEqual(post("/profile/password", password="wrong-password", new=new, confirm=new), 401)
+        self.assertEqual(post("/profile/password", password=PASSWORD, new=new, confirm=new), 302)
+        self.assertEqual(client.get("/api/me").status_code, 200)
+        self.assertEqual(laptop.get("/api/me").status_code, 401)
+        self.assertNotIn(new, db.query("SELECT password_hash FROM users")[0]["password_hash"])
+
+        fresh = web.app.test_client()
+        fresh.get("/login")
+        with fresh.session_transaction() as s:
+            fresh_token = s["csrf"]
+        form = {"csrf": fresh_token, "email": "prefs@example.com", "password": new}
+        self.assertEqual(fresh.post("/login", data=form).status_code, 302)
+        self.assertEqual(fresh.get("/api/me").status_code, 200)
 
     def test_home_location_and_calendar(self):
         client = web.app.test_client()
