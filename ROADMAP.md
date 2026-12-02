@@ -143,4 +143,4 @@ Each phase ends with a check. Don't start the next until it passes.
 **Fallback:** if phase 2 isn't passing by Tuesday night, keep reading BigQuery from the container and move the database after the demo.
 
 ## Later
-Saving failure logs to the database (a handler in `stanner/log.py`, with an expiry), tiered YouTube checks past 400 channels, user or artist event submissions (needs moderation), Google Calendar sync, email digest (SES), custom domain, queue between fetch and load (SQS), `tours` table.
+Calendar integration, then weigh dates higher in best-concert ranking, saving failure logs to the database (a handler in `stanner/log.py`, with an expiry), tiered YouTube checks past 400 channels, user or artist event submissions (needs moderation), Google Calendar sync, email digest (SES), custom domain, queue between fetch and load (SQS), `tours` table.

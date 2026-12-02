@@ -48,10 +48,20 @@ class Concerts(unittest.TestCase):
             show("jambase", "gone", days=1, status="cancelled", **near),
         ], home, NOW)
         order = [r["source_id"] for r in sorted(rows, key=lambda r: r["best"])]
-        self.assertEqual(order[:3], ["near-cheap", "near-unpriced", "near-pricey"])
+        self.assertEqual(order[:4], ["near-cheap", "near-unpriced", "near-late", "near-pricey"])
         self.assertEqual(order[-2:], ["far", "gone"])
         self.assertEqual(rows[3]["km"], 0)
         self.assertIsNone(concerts.rank([show("jambase", "x")], None, NOW)[0]["km"])
+
+    def test_distance_outweighs_date_and_price(self):
+        provo = (40.2, -111.7)
+        rows = concerts.rank([
+            show("jambase", "tokyo-this-week", days=3, lat=35.7, lon=139.8, price_min=40.0, currency="USD"),
+            show("jambase", "inglewood-later", days=100, lat=33.95, lon=-118.34, price_min=400.0, currency="USD"),
+            show("jambase", "denver-next-year", days=365, lat=39.7, lon=-105.0, price_min=400.0, currency="USD"),
+        ], provo, NOW)
+        self.assertEqual([r["source_id"] for r in sorted(rows, key=lambda r: r["best"])],
+                         ["denver-next-year", "inglewood-later", "tokyo-this-week"])
 
     def test_calendar_file(self):
         timed = show("jambase", "t", venue="Hall, East", city="Provo", status="scheduled")

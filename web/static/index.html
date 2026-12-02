@@ -467,7 +467,8 @@ async function homeControls() {
     const { home } = await me;
     forget.hidden = !home;
     locate.textContent = home ? "Update my location" : "Use my location";
-    say(home ? "Best for you weighs distance, date and price."
+    if ($("#order")) $("#order").dispatchEvent(new Event("input"));
+    say(home ? "Best for you weighs distance far more than price or date."
       : "Best for you weighs date and price. Share your location to include distance.");
   } catch (err) { say(err.message); }
 }
@@ -517,7 +518,9 @@ const renderConcerts = () => upcomingPage("Upcoming concerts", "Shows from today
     const text = $("#where").value.trim().toLowerCase(), artist = $("#who-plays").value, country = $("#country").value;
     const rows = concerts.filter(e => (!artist || e.artist_id === artist) && (!country || e.payload.country === country)
       && (!text || [e.title, name(e), e.payload.venue, e.payload.city].join(" ").toLowerCase().includes(text)));
-    $("#count").textContent = `${fmt(rows.length)} show${rows.length === 1 ? "" : "s"}`;
+    const unplaced = $("#order").value === "best" && !$("#forget").hidden ? rows.filter(e => e.km == null).length : 0;
+    $("#count").textContent = `${fmt(rows.length)} show${rows.length === 1 ? "" : "s"}`
+      + (unplaced ? ` · ${fmt(unplaced)} without a venue location, ranked as average distance` : "");
     concertOrder = $("#order").value;
     $("#shows").innerHTML = !rows.length ? `<div class="empty">No shows match.</div>`
       : concertOrder === "date" ? byMonth(rows)

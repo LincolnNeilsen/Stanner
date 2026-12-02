@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 PREFERENCE = ("ticketmaster", "jambase", "setlistfm")
-KM_PER_POINT, DAYS_PER_POINT, PRICE_PER_POINT = 100, 30, 50
+KM_PER_POINT, DAYS_PER_POINT, PRICE_PER_POINT = 50, 365, 100
 
 
 def _norm(text) -> str:
