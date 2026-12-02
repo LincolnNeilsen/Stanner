@@ -199,7 +199,7 @@ function renderAdd() {
       list.innerHTML = found.length ? "" : `<li class="empty">No artists found.</li>`;
       for (const a of found) {
         const li = document.createElement("li");
-        li.innerHTML = `<div><div>${esc(a.name)}</div><div class="meta">${esc([a.kind, a.detail].filter(Boolean).join(" · "))}</div></div>`;
+        li.innerHTML = `<div><div>${esc(a.name)}</div><div class="meta">${esc([(a.genres || []).join(", "), a.kind, a.detail].filter(Boolean).join(" · "))}</div></div>`;
         followButton(li, a.mbid, a.followed, () => {});
         list.append(li);
       }

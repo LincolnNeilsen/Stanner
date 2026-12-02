@@ -72,7 +72,7 @@ docker compose -f compose.yaml -f compose.bigquery.yaml run --rm app sh -c "pip 
 ```
 
 ## Web app
-`/` is the landing page. Register or log in to reach the dashboard at `/app`; log out from the bottom of the sidebar. Passwords are stored hashed in Postgres. Each account has its own follows (up to 50): use **+ Add artists** to search MusicBrainz, then follow or unfollow. A new account starts empty.
+`/` is the landing page. Register or log in to reach the dashboard at `/app`; log out from the bottom of the sidebar. Passwords are stored hashed in Postgres. Each account has its own follows (up to 50): use **+ Add artists** to search MusicBrainz, then follow or unfollow. Results show up to two genres, taken from MusicBrainz community tags that match its genre list; artists nobody has tagged show none. A new account starts empty.
 
 Ingest covers the artists in `config/follows.toml` plus everything any account follows. A newly followed artist shows no events, members or sub-units until ingest runs; run `musicbrainz` first, then the other sources:
 ```powershell

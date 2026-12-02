@@ -2,13 +2,14 @@ import logging
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from stanner import log
-from stanner.sources import each
+from stanner.sources import each, musicbrainz
 
 
 def refused(*args):
@@ -34,6 +35,33 @@ class Logging(unittest.TestCase):
         text = log.Redacting().format(seen.records[0])
         self.assertIn("Traceback", text)
         self.assertIn("KeyError", text)
+
+
+class SearchGenres(unittest.TestCase):
+    def setUp(self):
+        for cached in (musicbrainz._matches, musicbrainz.genre_names):
+            cached.cache_clear()
+            self.addCleanup(cached.cache_clear)
+        tags = [{"count": 4, "name": "k-pop"}, {"count": 3, "name": "kpop"}, {"count": 2, "name": "yg family"},
+                {"count": 1, "name": "pop"}, {"count": 1, "name": "hip hop"}, {"count": 0, "name": "rock"}]
+        artists = {"artists": [{"id": "1", "name": "BIGBANG", "type": "Group", "tags": tags},
+                               {"id": "2", "name": "Untagged"}]}
+        self.found = mock.Mock(json=lambda: artists)
+        self.genres = mock.Mock(text="hip hop\nk-pop\npop\nrock\n")
+
+    def test_only_real_genres_most_voted_first(self):
+        with mock.patch.object(musicbrainz, "get", side_effect=[self.found, self.genres]):
+            results = musicbrainz.search("bigbang")
+        self.assertEqual([r["genres"] for r in results], [["k-pop", "hip hop"], []])
+        self.assertNotIn("tags", results[0])
+
+    def test_search_still_works_without_the_genre_list(self):
+        down = requests.ConnectionError("down")
+        with mock.patch.object(musicbrainz, "get", side_effect=[self.found, down, self.genres]), \
+                self.assertLogs("stanner", logging.WARNING):
+            self.assertEqual(musicbrainz.search("bigbang")[0]["genres"], [])
+        with mock.patch.object(musicbrainz, "get", side_effect=[self.genres]):
+            self.assertEqual(musicbrainz.search("bigbang")[0]["genres"], ["k-pop", "hip hop"])
 
 
 if __name__ == "__main__":

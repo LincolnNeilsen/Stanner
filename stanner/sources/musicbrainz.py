@@ -51,11 +51,33 @@ def _summary(a: dict) -> dict:
             "detail": ", ".join(x for x in (a.get("disambiguation"), area) if x)}
 
 
+@lru_cache(maxsize=1)
+def genre_names() -> frozenset:
+    r = get(f"{API}/genre/all", params={"fmt": "txt"}, limiter=_limit, **_QUICK)
+    return frozenset(r.text.splitlines())
+
+
+def _top_genres(tags: list, known: frozenset) -> list[str]:
+    ranked = sorted(tags, key=lambda t: (-t["count"], t["name"]))
+    return [t["name"] for t in ranked if t["count"] > 0 and t["name"] in known][:2]
+
+
 @lru_cache(maxsize=256)
-def search(text: str) -> tuple[dict, ...]:
+def _matches(text: str) -> tuple[dict, ...]:
     query = _LUCENE.sub(r"\\\1", text.lower())
     d = get(f"{API}/artist", params={"query": query, "limit": 15, "fmt": "json"}, limiter=_limit, **_QUICK).json()
-    return tuple(_summary(a) for a in d.get("artists", []))
+    return tuple({**_summary(a), "tags": a.get("tags") or []} for a in d.get("artists", []))
+
+
+def search(text: str) -> tuple[dict, ...]:
+    found = _matches(text)
+    try:
+        known = genre_names()
+    except requests.RequestException as e:
+        log.warning("musicbrainz: genre list unavailable, showing results without genres: %s", reason(e))
+        known = frozenset()
+    return tuple({**{k: v for k, v in a.items() if k != "tags"}, "genres": _top_genres(a["tags"], known)}
+                 for a in found)
 
 
 def find(mbid: str) -> dict | None:
