@@ -31,9 +31,11 @@ def resolve_handle(handle: str) -> str | None:
 
 
 def _event(video_id, title, published: datetime, artist_id, channel_id):
+    from ..db import now
+
     return event(NAME, video_id, artist_id, classify_video(title), title,
                  f"https://www.youtube.com/watch?v={video_id}", published_at=published,
-                 payload={"channel_id": channel_id})
+                 payload={"channel_id": channel_id, "fetched_at": now().isoformat()})
 
 
 def _published(item: dict) -> datetime:
@@ -69,6 +71,16 @@ def _recent(artist: dict, since) -> list[dict]:
 
 def fetch(artists: list[dict], since) -> list[dict]:
     return each([a for a in artists if a.get("youtube_channel_id")], lambda a: _recent(a, since), warnings)
+
+
+def refresh(stored: list[dict]) -> list[dict]:
+    if not config.YOUTUBE_API_KEY:
+        raise RuntimeError("YOUTUBE_API_KEY is not set")
+    known = {r["source_id"]: r for r in stored}
+    d = get(f"{API}/videos", params={"part": "snippet", "id": ",".join(known), "maxResults": 50},
+            headers=_auth(), limiter=_limit).json()
+    return [_event(i["id"], i["snippet"]["title"], known[i["id"]]["published_at"], known[i["id"]]["artist_id"],
+                   known[i["id"]]["channel_id"]) for i in d["items"]]
 
 
 def seed_fetch(channel_id: str) -> list[dict]:

@@ -43,7 +43,8 @@ class Database(TestDatabase):
         changed = [{**video, "title": "changed"}, {**show, "title": "New title"}]
         self.assertEqual(db.insert_events(changed), 0)
         titles = {r["source"]: r["title"] for r in db.query("SELECT source, title FROM events")}
-        self.assertEqual(titles, {"youtube": "Hello 100% World", "ticketmaster": "New title"})
+        self.assertEqual(titles, {"youtube": "changed", "ticketmaster": "New title"})
+        db.insert_events([video])
 
         db.record_run(run_id="1", source="youtube", mode="live", started_at=now, finished_at=now,
                       status="ok", rows_fetched=1, rows_new=1, watermark=now, error=None)
@@ -185,6 +186,29 @@ class Database(TestDatabase):
             self.assertEqual(ahead("America/Denver"), ["dated-today", "this-morning"])
             self.assertEqual(ahead("UTC"), [])
             self.assertEqual(ahead("Not/AZone'; --"), [])
+
+    def test_youtube_rows_are_refreshed_or_deleted(self):
+        old = db.now() - timedelta(days=40)
+
+        def video(sid, when):
+            return {**event("youtube", sid, "g", "video", sid, "u", published_at=old),
+                    "ingested_at": when, "payload": '{"channel_id": "UCabc", "views": 5}'}
+
+        db.insert_events([video("alive", old), video("gone", old), video("recent", db.now())])
+        reply = mock.Mock(json=lambda: {"items": [{"id": "alive", "snippet": {"title": "Renamed"}}]})
+        with mock.patch.object(config, "YOUTUBE_API_KEY", "test-key"):
+            with mock.patch.object(youtube, "get", side_effect=RuntimeError("quota")):
+                self.assertFalse(pipeline.refresh_youtube())
+            self.assertEqual(len(db.youtube_due(30)), 2)
+            with mock.patch.object(youtube, "get", return_value=reply):
+                self.assertTrue(pipeline.refresh_youtube())
+        rows = {r["source_id"]: r for r in db.query("SELECT * FROM events")}
+        self.assertEqual(sorted(rows), ["alive", "recent"])
+        self.assertEqual((rows["alive"]["title"], rows["alive"]["published_at"], rows["alive"]["ingested_at"]),
+                         ("Renamed", old, old))
+        self.assertNotIn("views", rows["alive"]["payload"])
+        self.assertIn("views", rows["recent"]["payload"])
+        self.assertEqual(db.youtube_due(20), [])
 
     def test_new_artists_get_their_history(self):
         db.insert_events([event("youtube", "old1", "old", "video", "t", "u", published_at=db.now())])

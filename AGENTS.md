@@ -30,7 +30,7 @@ Plan and status: [`ROADMAP.md`](ROADMAP.md). How to run: [`README.md`](README.md
 - JamBase calls stay under the cap in `JAMBASE_MONTHLY_CAP`; show its credit link wherever its data appears and leave its ticket links unchanged. A paid plan is needed before going commercial.
 - SeatGeek is on hold until its terms are read. Whether to keep setlist.fm is undecided.
 - Each source stays in its own module and tags its rows, so it can be switched off.
-- YouTube data must be refreshed or deleted within 30 days.
+- YouTube data must be refreshed or deleted within 30 days (`python -m stanner refresh-youtube`, at least weekly).
 - Before public sign-up: privacy policy and account deletion.
 
 ## AWS

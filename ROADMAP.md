@@ -90,7 +90,7 @@ Each phase ends with a check. Don't start the next until it passes.
 - [ ] Ticketmaster on: store price range, on-sale status, venue lat/lon.
 - [ ] Save each artist's Ticketmaster ID and query by it; name matching mixes up artists across genres.
 - [ ] Add non-K-pop, non-country artists to test coverage.
-- [ ] YouTube 30-day refresh job.
+- [x] YouTube 30-day refresh job (`python -m stanner refresh-youtube`; needs a weekly schedule).
 - [ ] "Next ___ for artist": one query (includes the member tree), one endpoint, one UI control.
 - [ ] Tours: a view grouping concerts by artist + tour name. No `tours` table yet.
 
@@ -123,7 +123,7 @@ Each phase ends with a check. Don't start the next until it passes.
 - [ ] Nightly backup to S3 with expiry of old copies, its own healthcheck, and one practiced restore.
 - [ ] Serve the app with a production server (gunicorn), not Flask's built-in one; restart containers on reboot.
 - [ ] Turn on automatic OS security updates.
-- [ ] Systemd timers for hourly and daily, sharing one `flock` so runs never overlap.
+- [ ] Systemd timers for hourly, daily and the weekly YouTube refresh, sharing one `flock` so runs never overlap.
 - [ ] Deploy = pull + restart containers through SSM Run Command (no CI/CD pipeline).
 - [ ] Confirm YouTube and MusicBrainz accept requests from the AWS IP.
 - [ ] Disable both workflows **and** whatever external service dispatches them hourly; revoke its token. Delete GCP resources.

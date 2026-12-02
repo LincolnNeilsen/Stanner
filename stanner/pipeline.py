@@ -8,6 +8,7 @@ from . import artists as artists_mod
 from . import config, db
 from .sources import describe, jambase, musicbrainz, setlistfm, ticketmaster, youtube
 
+REFRESH_AFTER_DAYS = 20
 SOURCES = {m.NAME: m for m in (youtube, ticketmaster, jambase, musicbrainz, setlistfm)}
 
 
@@ -47,6 +48,29 @@ def mark_new(source: str, arts: list[dict]):
              db.query("SELECT DISTINCT artist_id FROM events WHERE source = %(s)s", {"s": source})}
     for a in arts:
         a["backfill"] = a["id"] not in known
+
+
+def refresh_youtube(days: int = REFRESH_AFTER_DAYS) -> bool:
+    due = db.youtube_due(days)
+    print(f"[youtube] {len(due)} stored videos are due for refresh")
+    kept = removed = 0
+    try:
+        for start in range(0, len(due), 50):
+            batch = due[start:start + 50]
+            found = youtube.refresh(batch)
+            if found:
+                db.insert_events(found)
+            gone = list({r["source_id"] for r in batch} - {r["source_id"] for r in found})
+            removed += db.delete_events("youtube", gone) if gone else 0
+            kept += len(found)
+    except Exception as e:
+        print(f"[youtube] refresh stopped after {kept} refreshed and {removed} deleted: {describe(e)}",
+              file=sys.stderr)
+        print(f"[youtube] {len(db.youtube_due(30))} rows are over 30 days old. Run the refresh again, "
+              "or run: python -m stanner purge youtube", file=sys.stderr)
+        return False
+    print(f"[youtube] refreshed {kept}, deleted {removed} no longer on YouTube")
+    return True
 
 
 def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:

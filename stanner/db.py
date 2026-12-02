@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import psycopg
 from psycopg.rows import dict_row
@@ -63,13 +63,28 @@ def insert_events(rows) -> int:
                   payload = EXCLUDED.payload, type = EXCLUDED.type,
                   published_at = CASE WHEN events.source = 'musicbrainz' THEN EXCLUDED.published_at
                                       ELSE events.published_at END
-              WHERE events.source IN ('ticketmaster', 'jambase', 'musicbrainz')""")
+              WHERE events.source IN ('ticketmaster', 'jambase', 'musicbrainz', 'youtube')""")
     return new
 
 
 def purge(sources: list[str]) -> int:
     with connect() as c:
         return c.execute("DELETE FROM events WHERE source = ANY(%s)", [list(sources)]).rowcount
+
+
+def youtube_due(days: int) -> list[dict]:
+    return query("""SELECT source_id, artist_id, published_at, payload->>'channel_id' AS channel_id
+                    FROM events
+                    WHERE source = 'youtube'
+                      AND COALESCE((payload->>'fetched_at')::timestamptz, ingested_at) < %(cutoff)s
+                    ORDER BY COALESCE((payload->>'fetched_at')::timestamptz, ingested_at), source_id""",
+                 {"cutoff": now() - timedelta(days=days)})
+
+
+def delete_events(source: str, ids: list[str]) -> int:
+    with connect() as c:
+        return c.execute("DELETE FROM events WHERE source = %s AND source_id = ANY(%s::text[])",
+                         [source, ids]).rowcount
 
 
 def last_watermark(source: str) -> datetime | None:

@@ -13,6 +13,7 @@ def main():
     pg = sub.add_parser("purge", help="delete all events from the given sources")
     pg.add_argument("sources", nargs="+")
     pg.add_argument("--yes", action="store_true", help="skip the confirmation prompt")
+    sub.add_parser("refresh-youtube", help="refresh stored YouTube data older than 20 days and delete videos that are gone")
     s = sub.add_parser("seed")
     s.add_argument("step", choices=["fetch", "load"])
     s.add_argument("--sources", nargs="+", default=["musicbrainz", "youtube", "setlistfm"])
@@ -33,6 +34,10 @@ def main():
         if problems:
             print(f"finished with problems in: {', '.join(problems)}", file=sys.stderr)
         sys.exit(1 if problems else 0)
+    elif a.cmd == "refresh-youtube":
+        from .pipeline import refresh_youtube
+
+        sys.exit(0 if refresh_youtube() else 1)
     elif a.cmd == "purge":
         from .db import purge
 

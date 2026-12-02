@@ -72,6 +72,13 @@ docker compose run --rm app python -m stanner run musicbrainz youtube setlistfm
 
 Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts, upcoming events, and pipeline status.
 
+## YouTube 30-day refresh
+YouTube's terms require stored API data to be refreshed or deleted within 30 days. Run this at least weekly:
+```powershell
+docker compose run --rm app python -m stanner refresh-youtube
+```
+It looks up every stored video older than 20 days (1 quota unit per 50 videos), updates it, and deletes those YouTube no longer returns. If it fails, nothing else is deleted; it reports how many rows are over 30 days old. It does not cover the BigQuery copy on `main`.
+
 ## Roadmap
 Plan, data source terms and limits: [`ROADMAP.md`](ROADMAP.md).
 
