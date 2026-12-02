@@ -69,7 +69,7 @@ input[type=search] { width: 100%; padding: 8px 10px; border: 1px solid var(--lin
 .kids { margin-left: 14px; border-left: 1px solid var(--line); padding-left: 4px; }
 .hint { color: var(--muted); font-size: 12px; }
 .sort { padding: 0 14px 8px; }
-.genre-head { margin: 10px 6px 2px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.genre-head { display: flex; gap: 6px; width: calc(100% - 12px); margin: 10px 6px 2px; padding: 3px 0; border: 0; background: none; text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
 .card header { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; margin-bottom: 8px; }
 .card h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
@@ -83,6 +83,10 @@ h1 .star { font-size: 24px; vertical-align: 2px; }
 .palette .chip { font: inherit; font-size: 13px; }
 .palette .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .drop { border-style: dashed; }
+details.card summary { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; cursor: pointer; }
+details.card summary h3::before { content: "▸ "; color: var(--muted); }
+details.card[open] summary h3::before { content: "▾ "; }
+details.card[open] summary { margin-bottom: 8px; }
 .drop.over { border-color: var(--accent); background: var(--accent-soft); }
 .drop [data-place] { margin-top: 10px; }
 .new-group { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
@@ -319,10 +323,20 @@ function renderTree() {
   }
   if (!G.seeds.length) el.innerHTML = `<div class="empty">No artists yet</div>`;
   else if ($("#by-genre").checked) el.innerHTML = genreGroups()
-    .map(([genre, ids]) => `<div class="genre-head">${esc(genre)}</div>${ids.map(id => nodeHtml(id)).join("")}`).join("");
+    .map(([genre, ids]) => {
+      const closed = closedGenres.has(genre);
+      return `<button type="button" class="genre-head" data-genre="${esc(genre)}" aria-expanded="${!closed}"><span aria-hidden="true">${closed ? "▸" : "▾"}</span>${esc(genre)} (${ids.length})</button>${
+        closed ? "" : ids.map(id => nodeHtml(id)).join("")}`;
+    }).join("");
   else el.innerHTML = [...G.seeds].sort(byName).map(id => nodeHtml(id)).join("");
 }
 const NO_GENRE = "No genre listed";
+const closedGenres = new Set();
+try { JSON.parse(localStorage.getItem("closedGenres") || "[]").forEach(g => closedGenres.add(g)); } catch (_) {}
+function setGenre(genre, open) {
+  open ? closedGenres.delete(genre) : closedGenres.add(genre);
+  try { localStorage.setItem("closedGenres", JSON.stringify([...closedGenres])); } catch (_) {}
+}
 function genreGroups() {
   const found = new Map();
   for (const id of [...G.seeds].sort(byName)) {
@@ -339,6 +353,14 @@ $("#by-genre").addEventListener("change", e => {
 document.querySelectorAll(".home-btn").forEach(b => b.addEventListener("click", () => $("#side").classList.remove("open")));
 $("#tree").addEventListener("click", e => {
   if (e.target.closest("[data-star]")) return;
+  const head = e.target.closest("[data-genre]");
+  if (head) {
+    const genre = head.dataset.genre;
+    setGenre(genre, closedGenres.has(genre));
+    renderTree();
+    [...document.querySelectorAll("#tree [data-genre]")].find(b => b.dataset.genre === genre)?.focus();
+    return;
+  }
   const t = e.target.closest("[data-toggle]");
   if (t && t.dataset.toggle) { const id = t.dataset.toggle; expanded.has(id) ? expanded.delete(id) : expanded.add(id); renderTree(); return; }
   const n = e.target.closest(".node");
@@ -638,9 +660,9 @@ function renderGroups() {
       <span class="hint">Drag one onto a group, or click it and then use the group's Add button.</span></header>
     <div class="chips">${[...G.seeds].sort(byName).map(id =>
       `<button type="button" class="chip" draggable="true" data-drag="${id}" data-pick="${id}" aria-pressed="false">${esc(A(id).name)}</button>`).join("")}</div></section>` : "";
-  const genres = genreGroups().map(([genre, ids]) => `<section class="card"><header><h3>${esc(genre)}</h3>
-      <a class="btn-link" href="#/genre/${encodeURIComponent(genre)}">View feed</a></header>
-    <div class="chips">${ids.map(id => chip(id)).join("")}</div></section>`).join("");
+  const genres = genreGroups().map(([genre, ids]) => `<details class="card" data-section="${esc(genre)}"${closedGenres.has(genre) ? "" : " open"}>
+    <summary><h3>${esc(genre)} (${ids.length})</h3><a class="btn-link" href="#/genre/${encodeURIComponent(genre)}">View feed</a></summary>
+    <div class="chips">${ids.map(id => chip(id)).join("")}</div></details>`).join("");
   $("#view").innerHTML = `
     <button class="menu-btn" onclick="document.getElementById('side').classList.add('open')">☰ Artists</button>
     <h1>Groups</h1><div class="sub">Make your own groups of followed artists, or browse them sorted by genre.</div>
@@ -648,6 +670,11 @@ function renderGroups() {
     <div class="err" id="group-note" role="alert"></div>
     <h2>Your groups</h2>${mine ? palette + mine : `<div class="empty">No groups yet. Create one, then drag artists into it.</div>`}
     <h2>By genre</h2>${genres || `<div class="empty">Follow an artist to see genres here.</div>`}`;
+  $("#view").querySelectorAll("[data-section]").forEach(d => d.ontoggle = () => {
+    if (d.open !== closedGenres.has(d.dataset.section)) return;
+    setGenre(d.dataset.section, d.open);
+    renderTree();
+  });
   $(".new-group").onsubmit = e => { e.preventDefault(); changeGroups("/api/groups", { name: $("#group-name").value }); };
   let picked = null;
   $("#view").querySelectorAll("[data-pick]").forEach(b => b.onclick = () => {

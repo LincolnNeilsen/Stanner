@@ -81,7 +81,7 @@ docker compose run --rm app python -m stanner run musicbrainz youtube setlistfm
 
 Every account has a **Favorites** group that can't be deleted. Click the star next to a followed artist (sidebar, artist page or Groups) to add or remove it.
 
-**Groups** holds your own sets of followed artists (up to 20 besides Favorites); drag an artist from the list there or from the sidebar onto a group, or (by touch or keyboard) click the artist and then the group's Add button. Below your groups, the same artists sorted by their top MusicBrainz genre; each has its own feed. **Sort by genre** in the sidebar does the same sorting there. Genres for artists already stored appear after the next `musicbrainz` run.
+**Groups** holds your own sets of followed artists (up to 20 besides Favorites); drag an artist from the list there or from the sidebar onto a group, or (by touch or keyboard) click the artist and then the group's Add button. Below your groups, the same artists sorted by their top MusicBrainz genre; each has its own feed. **Sort by genre** in the sidebar does the same sorting there. Click a genre heading in either place to collapse it; the choice is remembered in that browser. Genres for artists already stored appear after the next `musicbrainz` run.
 
 The **«** button hides the sidebar on wide screens; the **☰ Artists** button brings it back. Every page ends with the same footer (`web/templates/_footer.html`).
 
