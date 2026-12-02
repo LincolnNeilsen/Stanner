@@ -11,7 +11,8 @@ This is the starting point for CS452.
 | 12/01/2026 | Design and planning with Professor Reynolds. | 0.5 |
 | 12/02/2026 | Added privacy policy, account deletion, profile page, artist groups and favorites, per-user genres, concert ranking, tours and calendar export, YouTube 30-day refresh, better logging and retries. | 4.0 |
 | 12/02/2026 | Testing: added Python and dashboard test suites with 80% coverage thresholds. | 1.0 |
-| **Total** | | **12.0** |
+| 12/02/2026 | UI/UX design. | 3.0 |
+| **Total** | | **15.0** |
 
 
 Artist tracker data pipeline (CS 452). Ingests MusicBrainz, YouTube, and concert data on a schedule into BigQuery.
