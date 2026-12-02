@@ -1,0 +1,11 @@
+{
+  "name": "stanner-dashboard-tests",
+  "private": true,
+  "scripts": {
+    "test": "c8 node --test dashboard.test.js"
+  },
+  "devDependencies": {
+    "c8": "^10.1.3",
+    "jsdom": "^26.1.0"
+  }
+}
