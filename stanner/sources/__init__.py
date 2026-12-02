@@ -1,8 +1,13 @@
+import logging
 from datetime import datetime
 
+import requests
+
 from ..http import redact
+from ..log import reason
 
 MAX_FAILURES_IN_A_ROW = 5
+log = logging.getLogger(__name__)
 
 
 def describe(error: Exception) -> str:
@@ -18,7 +23,8 @@ def each(artists: list[dict], fetch_one, warnings: list[str]) -> list[dict]:
             streak = 0
         except Exception as e:
             name = a.get("name") or a["id"]
-            print(f"  failed for {name}: {describe(e)}")
+            log.warning("%s: failed for %s (%s): %s", fetch_one.__module__.rsplit(".", 1)[-1], name, a["id"],
+                        reason(e), exc_info=not isinstance(e, requests.RequestException))
             failed.append((name, describe(e)))
             streak += 1
             if streak == MAX_FAILURES_IN_A_ROW:

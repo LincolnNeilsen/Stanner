@@ -53,6 +53,17 @@ One failing artist or source does not stop the rest. Each source run ends as:
 - If a MusicBrainz or YouTube lookup fails while listing artists, earlier data for that artist is kept.
 - An API key left as its `your-...` placeholder counts as not set.
 
+### Logs
+Failures are logged with the time, the source or page, the artist, the error and the service's reply; bugs include a traceback. API keys in URLs are masked.
+
+| Where | Holds |
+|---|---|
+| `data/logs/ingest.log` | `python -m stanner ...` commands |
+| `data/logs/web.log` | Search and follow failures, rejected form tokens, server errors |
+| `docker compose logs app` | The web app's console, including every request |
+
+Each file rotates at 2 MB and keeps 5 old copies. Everything goes through the `stanner` logger, so saving to the database later means adding one handler in `stanner/log.py`.
+
 ## Copy the history from BigQuery
 Set `GCP_PROJECT` in `.env`, log in once (PowerShell shown; in Command Prompt use `%APPDATA%`), then copy. Safe to re-run.
 ```powershell

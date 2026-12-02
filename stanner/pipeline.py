@@ -1,13 +1,14 @@
 import json
-import sys
-import traceback
+import logging
 import uuid
 from datetime import timedelta
 
 from . import artists as artists_mod
 from . import config, db
+from .log import reason
 from .sources import describe, jambase, musicbrainz, setlistfm, ticketmaster, youtube
 
+log = logging.getLogger(__name__)
 REFRESH_AFTER_DAYS = 20
 SOURCES = {m.NAME: m for m in (youtube, ticketmaster, jambase, musicbrainz, setlistfm)}
 
@@ -30,6 +31,7 @@ def refresh_artist_tree(dry_run: bool) -> list[dict]:
     except Exception as e:
         if dry_run:
             raise
+        log.error("musicbrainz: could not walk the artist tree: %s", reason(e), exc_info=True)
         musicbrainz.warnings.append(f"artist list not updated, kept the existing one; {describe(e)}")
         return artists_mod.followed()
     tree = artists_mod.write_cache(arts, links, f["follow"])
@@ -64,10 +66,10 @@ def refresh_youtube(days: int = REFRESH_AFTER_DAYS) -> bool:
             removed += db.delete_events("youtube", gone) if gone else 0
             kept += len(found)
     except Exception as e:
-        print(f"[youtube] refresh stopped after {kept} refreshed and {removed} deleted: {describe(e)}",
-              file=sys.stderr)
-        print(f"[youtube] {len(db.youtube_due(30))} rows are over 30 days old. Run the refresh again, "
-              "or run: python -m stanner purge youtube", file=sys.stderr)
+        log.error("youtube: refresh stopped after %s refreshed and %s deleted: %s", kept, removed, reason(e),
+                  exc_info=True)
+        log.error("youtube: %s rows are over 30 days old. Run the refresh again, "
+                  "or run: python -m stanner purge youtube", len(db.youtube_due(30)))
         return False
     print(f"[youtube] refreshed {kept}, deleted {removed} no longer on YouTube")
     return True
@@ -106,7 +108,7 @@ def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:
                 mod.settle()
         run.update(status="ok", watermark=started)
     except Exception as e:
-        traceback.print_exc()
+        log.error("%s: run failed: %s", name, reason(e), exc_info=True)
         run.update(status="error", error=describe(e))
     notes = getattr(mod, "warnings", [])
     if notes:
@@ -116,12 +118,13 @@ def run_source(name: str, dry_run: bool = False, full: bool = False) -> bool:
         notes.clear()
     print(f"[{name}] {run['status']}: fetched={run['rows_fetched']} new={run['rows_new']}")
     if run["error"]:
-        print(f"[{name}] {run['error']}", file=sys.stderr)
+        log.log(logging.ERROR if run["status"] == "error" else logging.WARNING, "%s: run %s %s: %s",
+                name, run["run_id"], run["status"], run["error"])
     if not dry_run:
         run["finished_at"] = db.now()
         try:
             db.record_run(**run)
         except Exception as e:
-            print(f"[{name}] could not record this run: {describe(e)}", file=sys.stderr)
+            log.error("%s: could not record run %s: %s", name, run["run_id"], reason(e), exc_info=True)
             return False
     return run["status"] == "ok"

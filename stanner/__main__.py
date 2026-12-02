@@ -1,6 +1,8 @@
 import argparse
 import sys
 
+from . import log
+
 
 def main():
     p = argparse.ArgumentParser(prog="stanner")
@@ -18,6 +20,7 @@ def main():
     s.add_argument("step", choices=["fetch", "load"])
     s.add_argument("--sources", nargs="+", default=["musicbrainz", "youtube", "setlistfm"])
     a = p.parse_args()
+    log.setup("ingest")
 
     if a.cmd == "setup":
         from .db import setup

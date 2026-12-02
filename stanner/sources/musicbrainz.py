@@ -1,8 +1,12 @@
+import logging
 import re
 from functools import lru_cache
 
+import requests
+
 from .. import config
 from ..http import RateLimiter, get
+from ..log import reason
 from . import MAX_FAILURES_IN_A_ROW, describe, each, event, parse_date
 
 NAME = "musicbrainz"
@@ -18,6 +22,7 @@ _RETRY = {"retries": 8, "backoff": 3}
 _QUICK = {"retries": 1, "backoff": 1}
 _LUCENE = re.compile(r'([+\-&|!(){}\[\]^"~*?:\\/])')
 warnings: list[str] = []
+log = logging.getLogger(__name__)
 
 
 def _get(url, params):
@@ -111,7 +116,8 @@ def crawl(follows: list[str], overrides: dict, known: dict | None = None,
             children = _links(a, mbid, kind)
         except Exception as e:
             name = old["name"] if old else mbid
-            print(f"  musicbrainz: lookup failed for {name}: {describe(e)}")
+            log.warning("musicbrainz: lookup failed for %s (%s): %s", name, mbid, reason(e),
+                        exc_info=not isinstance(e, requests.RequestException))
             failed.append((name, describe(e)))
             streak += 1
             if streak == MAX_FAILURES_IN_A_ROW:
@@ -127,6 +133,8 @@ def crawl(follows: list[str], overrides: dict, known: dict | None = None,
             except Exception as e:
                 channel = old and old.get("youtube_channel_id")
                 channel_failed.append((found["name"], describe(e)))
+                log.warning("musicbrainz: YouTube channel lookup failed for %s (%s): %s", found["name"], mbid,
+                            reason(e), exc_info=not isinstance(e, requests.RequestException))
             found["youtube_channel_id"] = channel
         artists[mbid] = found
         print(f"  [{depth}] {found['name']} ({found['kind']})")

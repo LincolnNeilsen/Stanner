@@ -1,3 +1,4 @@
+import logging
 import math
 import os
 import sys
@@ -11,10 +12,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import requests
 from flask import (Flask, Response, abort, jsonify, redirect, render_template, request,
                    send_from_directory, url_for)
+from flask.signals import got_request_exception
 
 import auth
 from auth import login_required
-from stanner import concerts, db
+from stanner import concerts, db, log as logs
 from stanner.sources import musicbrainz
 
 STATIC = Path(__file__).parent / "static"
@@ -28,6 +30,15 @@ FROM_TODAY = f"""(CASE WHEN {WHEN} = date_trunc('day', {WHEN})
 app = Flask(__name__, static_folder=None)
 auth.init_app(app)
 _cache: dict = {}
+log = logging.getLogger("stanner.web")
+
+
+def log_crash(sender, exception, **extra):
+    log.error("unhandled error on %s %s: %s", request.method, request.path, logs.reason(exception),
+              exc_info=exception)
+
+
+got_request_exception.connect(log_crash, app)
 
 
 def cached(key, ttl, fn):
@@ -161,7 +172,8 @@ def search():
         return jsonify([])
     try:
         found = musicbrainz.search(text)
-    except requests.RequestException:
+    except requests.RequestException as e:
+        log.warning("MusicBrainz search for %r failed: %s", text, logs.reason(e))
         return jsonify(error="MusicBrainz is busy. Try again in a moment."), 502
     followed = {f["mbid"] for f in my_follows()}
     return jsonify([{**a, "followed": a["mbid"] in followed} for a in found])
@@ -179,7 +191,8 @@ def follow():
     known = db.query("SELECT name, kind FROM artists WHERE id = %(m)s", {"m": mbid})
     try:
         artist = known[0] if known else musicbrainz.find(mbid)
-    except requests.RequestException:
+    except requests.RequestException as e:
+        log.warning("MusicBrainz lookup of %s for a follow failed: %s", mbid, logs.reason(e))
         return jsonify(error="MusicBrainz is busy. Try again in a moment."), 502
     if not artist:
         return jsonify(error="No such artist."), 404
@@ -329,5 +342,6 @@ def status():
 
 
 if __name__ == "__main__":
+    logs.setup("web")
     db.setup()
     app.run(host=os.getenv("HOST", "127.0.0.1"), port=5000, debug=False)

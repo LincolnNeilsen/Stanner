@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 import secrets
@@ -12,6 +13,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from stanner import config, db
 
 bp = Blueprint("auth", __name__)
+log = logging.getLogger("stanner.web")
 
 MIN_PASSWORD, MAX_PASSWORD = 8, 128
 MAX_FAILURES, WINDOW = 5, 15 * 60
@@ -73,6 +75,7 @@ def check_csrf():
     sent = request.form.get("csrf") or request.headers.get("X-CSRF-Token", "")
     real = session.get("csrf", "")
     if not real or not secrets.compare_digest(sent.encode(), real.encode()):
+        log.warning("rejected a missing or stale form token on %s %s", request.method, request.path)
         abort(400, "This form expired. Go back, reload the page and try again.")
 
 

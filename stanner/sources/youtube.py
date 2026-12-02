@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 
 from .. import config
@@ -9,6 +10,7 @@ NAME = "youtube"
 API = "https://www.googleapis.com/youtube/v3"
 _limit = RateLimiter(0.5)
 warnings: list[str] = []
+log = logging.getLogger(__name__)
 
 
 def _auth() -> dict:
@@ -49,7 +51,7 @@ def _uploads(channel_id: str):
     while True:
         r = get(f"{API}/playlistItems", params=params, headers=_auth(), limiter=_limit, ok404=True)
         if r is None:
-            print(f"  youtube: no uploads found for channel {channel_id}")
+            log.warning("youtube: no uploads found for channel %s", channel_id)
             return
         d = r.json()
         yield d.get("items", [])

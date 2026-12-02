@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
+import requests
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "web"))
@@ -266,6 +268,18 @@ class Database(TestDatabase):
         self.assertNotIn("views", rows["alive"]["payload"])
         self.assertIn("views", rows["recent"]["payload"])
         self.assertEqual(db.youtube_due(20), [])
+
+    def test_web_failures_are_logged_with_the_reason(self):
+        client = web.app.test_client()
+        register(client, "logs@example.com")
+        down = requests.ConnectionError("too many 503 error responses")
+        with mock.patch.object(musicbrainz, "search", side_effect=down), self.assertLogs("stanner.web") as seen:
+            self.assertEqual(client.get("/api/search?q=BIGBANG").status_code, 502)
+        self.assertIn("search for 'BIGBANG' failed: ConnectionError: too many 503", seen.output[0])
+        with mock.patch.object(web, "my_follows", side_effect=RuntimeError("database gone")), \
+                self.assertLogs("stanner.web") as seen, self.assertLogs(web.app.logger):
+            self.assertEqual(client.get("/api/graph").status_code, 500)
+        self.assertIn("unhandled error on GET /api/graph: RuntimeError: database gone", seen.output[0])
 
     def test_new_artists_get_their_history(self):
         db.insert_events([event("youtube", "old1", "old", "video", "t", "u", published_at=db.now())])

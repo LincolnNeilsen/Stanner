@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -5,6 +6,7 @@ import requests
 
 from .. import config, db
 from ..http import RateLimiter, get
+from ..log import reason
 from . import describe, event, number
 
 NAME = "jambase"
@@ -17,6 +19,7 @@ _UNKNOWN = {"identifier_invalid", "no_lookup_results"}
 _seen: dict[str, list[str]] = {}
 _direct: list[str] = []
 warnings: list[str] = []
+log = logging.getLogger(__name__)
 
 
 def _when(text: str | None, zone: str | None) -> datetime | None:
@@ -110,6 +113,8 @@ def fetch(artists: list[dict], since) -> list[dict]:
             found = [to_event(ev, mbid) for ev in _upcoming(mbid)]
         except (requests.RequestException, KeyError, ValueError) as e:
             failed.append(e)
+            log.warning("jambase: failed for artist %s: %s", mbid, reason(e),
+                        exc_info=not isinstance(e, requests.RequestException))
             status = getattr(getattr(e, "response", None), "status_code", None)
             if status in (401, 403, 429):
                 break
