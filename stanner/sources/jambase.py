@@ -5,7 +5,7 @@ import requests
 
 from .. import config, db
 from ..http import RateLimiter, get
-from . import describe, event
+from . import describe, event, number
 
 NAME = "jambase"
 METERED = True
@@ -37,15 +37,32 @@ def _code(value):
     return value.get("identifier") or value.get("name") if isinstance(value, dict) else value
 
 
+def _price(offers: list) -> dict:
+    found = []
+    for offer in offers:
+        spec = offer.get("priceSpecification") or {}
+        low = number(spec.get("minPrice") or spec.get("price"))
+        if low:
+            found.append((low, number(spec.get("maxPrice") or spec.get("price")), spec.get("priceCurrency")))
+    if not found:
+        return {}
+    low, high, currency = min(found, key=lambda f: f[0])
+    return {"price_min": low, "price_max": high, "currency": currency}
+
+
 def to_event(ev: dict, artist_id: str) -> dict:
     venue = ev.get("location") or {}
     address = venue.get("address") or {}
-    ticket = next((o["url"] for o in ev.get("offers") or [] if o.get("url")), None)
+    geo = venue.get("geo") or {}
+    offers = ev.get("offers") or []
+    ticket = next((o["url"] for o in offers if o.get("url")), None)
     return event(NAME, f"{artist_id}:{ev['identifier']}", artist_id, "concert", ev["name"], ticket or ev.get("url"),
                  event_time=_when(ev.get("startDate"), address.get("x-timezone")), published_at=db.now(), payload={
                      "venue": venue.get("name"), "city": address.get("addressLocality"),
                      "country": _code(address.get("addressCountry")),
-                     "status": ev.get("eventStatus")})
+                     "status": ev.get("eventStatus"),
+                     "local_date": (ev.get("startDate") or "")[:10] or None,
+                     "lat": number(geo.get("latitude")), "lon": number(geo.get("longitude")), **_price(offers)})
 
 
 def _upcoming(mbid: str) -> list[dict]:

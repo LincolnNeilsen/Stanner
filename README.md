@@ -68,11 +68,11 @@ Ingest covers the artists in `config/follows.toml` plus everything any account f
 docker compose run --rm app python -m stanner run musicbrainz youtube setlistfm
 ```
 
-**Upcoming concerts** lists shows from today onward, filtered by text, artist and country. **Upcoming releases** lists dated releases from today onward and official teasers from the last 30 days. "Today" follows the browser's time zone.
+**Upcoming concerts** lists shows from today onward, filtered by text, artist and country. The same show from two sources (same artist, date, and venue or city) appears once. **Tours** groups those shows by artist and tour name. **Add to calendar** on a show, or **Download all (.ics)**, gives a calendar file.
+
+**Sort by best for you** gives each show a score where lower is better: one point for every 100 km from home, 30 days of waiting, or 50 in ticket price. A missing distance or price counts as typical (the median of the others), so it neither helps nor hurts. Prices in a less common currency count as missing. Cancelled shows go last. Home is the browser's location, only if shared, rounded to about 10 km. Distance and price appear only where a source supplies them; JamBase rows gain them at their next weekly refresh, and its prices are often empty. **Upcoming releases** lists dated releases from today onward and official teasers from the last 30 days. "Today" follows the browser's time zone.
 
 **Account** (bottom of the sidebar) deletes the account after a password check. The privacy policy is at `/privacy`.
-
-Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts, upcoming events, and pipeline status.
 
 ## YouTube 30-day refresh
 YouTube's terms require stored API data to be refreshed or deleted within 30 days. Run this at least weekly:
@@ -80,6 +80,8 @@ YouTube's terms require stored API data to be refreshed or deleted within 30 day
 docker compose run --rm app python -m stanner refresh-youtube
 ```
 It looks up every stored video older than 20 days (1 quota unit per 50 videos), updates it, and deletes those YouTube no longer returns. If it fails, nothing else is deleted; it reports how many rows are over 30 days old. It does not cover the BigQuery copy on `main`.
+
+Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts, upcoming events, and pipeline status.
 
 ## Roadmap
 Plan, data source terms and limits: [`ROADMAP.md`](ROADMAP.md).

@@ -45,7 +45,8 @@ def init_app(app):
 def current_user() -> dict | None:
     if "user" not in g:
         uid = session.get("uid")
-        rows = db.query("SELECT id, email FROM users WHERE id = %(id)s", {"id": uid}) if uid else []
+        rows = db.query("SELECT id, email, home_lat, home_lon FROM users WHERE id = %(id)s",
+                        {"id": uid}) if uid else []
         g.user = rows[0] if rows else None
     return g.user
 

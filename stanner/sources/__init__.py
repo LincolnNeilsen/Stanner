@@ -34,6 +34,13 @@ def each(artists: list[dict], fetch_one, warnings: list[str]) -> list[dict]:
     return rows
 
 
+def number(value) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def event(source, source_id, artist_id, type_, title, url, *, published_at=None, event_time=None,
           payload=None) -> dict:
     from ..db import dumps, now

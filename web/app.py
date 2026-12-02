@@ -1,3 +1,4 @@
+import math
 import os
 import sys
 import time
@@ -8,12 +9,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import requests
-from flask import (Flask, abort, jsonify, redirect, render_template, request, send_from_directory,
-                   url_for)
+from flask import (Flask, Response, abort, jsonify, redirect, render_template, request,
+                   send_from_directory, url_for)
 
 import auth
 from auth import login_required
-from stanner import db
+from stanner import concerts, db
 from stanner.sources import musicbrainz
 
 STATIC = Path(__file__).parent / "static"
@@ -38,9 +39,12 @@ def cached(key, ttl, fn):
     return val
 
 
+def plain(rows: list[dict]) -> list[dict]:
+    return [{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()} for r in rows]
+
+
 def run(sql: str, **params):
-    return [{k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()}
-            for r in db.query(sql, params or None)]
+    return plain(db.query(sql, params or None))
 
 
 def build_graph():
@@ -139,7 +143,8 @@ def dashboard():
 @app.get("/api/me")
 @login_required
 def me():
-    return jsonify(email=auth.current_user()["email"], csrf=auth.csrf_token())
+    user = auth.current_user()
+    return jsonify(email=user["email"], csrf=auth.csrf_token(), home=user["home_lat"] is not None)
 
 
 @app.get("/api/graph")
@@ -192,15 +197,32 @@ def unfollow():
     return jsonify(ok=True)
 
 
+@app.post("/api/home")
+@login_required
+def set_home():
+    auth.check_csrf()
+    q = json_body()
+    lat, lon = q.get("lat"), q.get("lon")
+    if not q.get("clear"):
+        numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+                      for v in (lat, lon))
+        if not numbers or abs(lat) > 90 or abs(lon) > 180:
+            abort(400)
+        lat, lon = round(lat, 1), round(lon, 1)
+    else:
+        lat = lon = None
+    db.query("UPDATE users SET home_lat = %(a)s, home_lon = %(o)s WHERE id = %(u)s RETURNING id",
+             {"a": lat, "o": lon, "u": auth.current_user()["id"]})
+    return jsonify(ok=True, home=lat is not None)
+
+
 @app.get("/privacy")
 def privacy():
     return render_template("privacy.html")
 
 
-@app.get("/api/upcoming")
-@login_required
-def upcoming_events():
-    rows = run(f"""
+def upcoming_for_user(tz) -> dict:
+    rows = db.query(f"""
         SELECT e.source, e.source_id, e.artist_id, e.type, e.title, e.url, e.event_time, e.published_at,
                e.payload,
                CASE WHEN e.source = 'youtube' THEN 'teasers'
@@ -211,13 +233,37 @@ def upcoming_events():
                OR (e.type = 'announcement' AND e.source = 'youtube'
                    AND e.published_at >= now() - interval '30 days'))
         ORDER BY COALESCE(e.event_time, e.published_at), e.source, e.source_id
-        LIMIT 2000""", ids=list(my_graph()["artists"]), **viewer_today(request.args.get("tz")))
+        LIMIT 2000""", {"ids": list(my_graph()["artists"]), **viewer_today(tz)})
     found = {"concerts": [], "releases": [], "teasers": []}
     for r in rows:
         r["payload"] = r["payload"] or {}
         found[r.pop("section")].append(r)
     found["teasers"].reverse()
-    return jsonify(found)
+    user = auth.current_user()
+    home = (user["home_lat"], user["home_lon"]) if user["home_lat"] is not None else None
+    found["concerts"] = concerts.rank(concerts.merge(found["concerts"]), home, db.now())
+    return found
+
+
+@app.get("/api/upcoming")
+@login_required
+def upcoming_events():
+    found = upcoming_for_user(request.args.get("tz"))
+    return jsonify({section: plain(rows) for section, rows in found.items()})
+
+
+@app.get("/calendar.ics")
+@login_required
+def calendar():
+    rows = upcoming_for_user(request.args.get("tz"))["concerts"]
+    source, source_id = request.args.get("source"), request.args.get("id")
+    if source or source_id:
+        rows = [r for r in rows if (r["source"], r["source_id"]) == (source, source_id)]
+        if not rows:
+            abort(404)
+    names = {i: a["name"] for i, a in my_graph()["artists"].items()}
+    return Response(concerts.ics(rows, names, db.now()), mimetype="text/calendar",
+                    headers={"Content-Disposition": "attachment; filename=stanner.ics"})
 
 
 @app.post("/api/events")

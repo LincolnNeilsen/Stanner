@@ -207,6 +207,43 @@ class Database(TestDatabase):
         self.assertEqual([r["email"] for r in db.query("SELECT email FROM users")], ["staying@example.com"])
         self.assertEqual(db.query("SELECT COUNT(*) AS n FROM user_follows")[0]["n"], 1)
 
+    def test_home_location_and_calendar(self):
+        client = web.app.test_client()
+        self.assertEqual(client.get("/calendar.ics").status_code, 302)
+        register(client, "home@example.com")
+        db.query("""INSERT INTO user_follows (user_id, mbid, name, kind)
+                    SELECT id, 'g', 'Group', 'group' FROM users RETURNING mbid""")
+        soon = db.now() + timedelta(days=5)
+        place = {"venue": "Hall", "city": "Provo", "lat": 40.2, "lon": -111.7}
+        db.insert_events([
+            event("jambase", "mine", "g", "concert", "Mine", "u", published_at=db.now(), event_time=soon,
+                  payload=place),
+            event("ticketmaster", "twin", "g", "concert", "Mine", "u", published_at=db.now(), event_time=soon,
+                  payload=place),
+            event("jambase", "theirs", "other", "concert", "Theirs", "u", published_at=db.now(), event_time=soon),
+        ])
+        token = client.get("/api/me").get_json()["csrf"]
+
+        def home(body, headers={"X-CSRF-Token": token}):
+            return client.post("/api/home", json=body, headers=headers).status_code
+
+        self.assertEqual(home({"lat": 40.23456, "lon": -111.65}, {}), 400)
+        for bad in ({"lat": 91, "lon": 0}, {"lat": "40", "lon": 0}, {"lat": True, "lon": 0}, {}):
+            self.assertEqual(home(bad), 400)
+        self.assertEqual(home({"lat": 40.23456, "lon": -111.65}), 200)
+        self.assertEqual(db.query("SELECT home_lat FROM users")[0]["home_lat"], 40.2)
+        found = client.get("/api/upcoming").get_json()["concerts"]
+        self.assertEqual([(c["source_id"], c["km"], c["best"]) for c in found], [("twin", 0, 0)])
+
+        whole = client.get("/calendar.ics")
+        self.assertEqual((whole.status_code, whole.mimetype), (200, "text/calendar"))
+        self.assertEqual(whole.get_data(as_text=True).count("BEGIN:VEVENT"), 1)
+        self.assertEqual(client.get("/calendar.ics?source=ticketmaster&id=twin").status_code, 200)
+        self.assertEqual(client.get("/calendar.ics?source=jambase&id=theirs").status_code, 404)
+
+        self.assertEqual(home({"clear": True}), 200)
+        self.assertFalse(client.get("/api/me").get_json()["home"])
+
     def test_youtube_rows_are_refreshed_or_deleted(self):
         old = db.now() - timedelta(days=40)
 

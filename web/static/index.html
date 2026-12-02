@@ -35,6 +35,12 @@ aside { background: var(--panel); border-right: 1px solid var(--line); display: 
 .results .meta { font-size: 13px; color: var(--muted); }
 .add input { width: 100%; max-width: 420px; padding: 8px 10px; font: inherit; }
 .credit { padding: 0 24px 24px; font-size: 12px; display: flex; gap: 16px; flex-wrap: wrap; }
+.tour { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; overflow: hidden; }
+.tour summary { padding: 12px 14px; cursor: pointer; }
+.tour summary strong { margin-right: 8px; }
+.tour summary span { color: var(--muted); font-size: 12px; }
+.tour .ev:first-of-type { border-top: 1px solid var(--line); }
+.btn-link { display: inline-block; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 8px; padding: 6px 12px; }
 .month { margin: 22px 0 8px; font-size: 15px; }
 .toolbar select { padding: 7px 8px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); max-width: 220px; }
 .problem { font-size: 12px; overflow-wrap: anywhere; margin: 8px 0 0; }
@@ -115,6 +121,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
     <div class="brand"><a href="#/">Stanner</a></div>
     <a class="home-btn" id="home" href="#/">⌂ All artists dashboard</a>
     <a class="home-btn" href="#/concerts">Upcoming concerts</a>
+    <a class="home-btn" href="#/tours">Tours</a>
     <a class="home-btn" href="#/releases">Upcoming releases</a>
     <a class="home-btn" href="#/add">+ Add artists</a>
     <div class="search"><input type="search" id="find" placeholder="Filter your artists…" aria-label="Filter your artists" autocomplete="off"></div>
@@ -151,7 +158,7 @@ async function api(path, body, headers = {}) {
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `${path}: HTTP ${r.status}`);
   return r.json();
 }
-const me = api("/api/me");
+let me = api("/api/me");
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 function followButton(host, id, following, after) {
@@ -251,6 +258,16 @@ setInterval(async () => {
   catch (err) { $("#tree").insertAdjacentHTML("afterbegin", `<div class="empty err" role="alert">Could not refresh: ${esc(err.message)}</div>`); }
 }, 10 * 60 * 1000);
 
+const link = (url, source, text) => url
+  ? `<a href="${esc(url)}" target="_blank" rel="noopener${source === "jambase" ? " nofollow" : ""}">${text}</a>` : text;
+function money(p) {
+  const show = n => {
+    try { return new Intl.NumberFormat(undefined, { style: "currency", currency: p.currency, maximumFractionDigits: 0 }).format(n); }
+    catch (_) { return `${fmt(n)} ${p.currency || ""}`.trim(); }
+  };
+  return p.price_max > p.price_min ? `${show(p.price_min)} to ${show(p.price_max)}` : `from ${show(p.price_min)}`;
+}
+
 function eventHtml(e, showArtist) {
   const p = e.payload || {};
   const when = e.type === "concert" || !e.published_at ? e.event_time : e.published_at;
@@ -267,13 +284,17 @@ function eventHtml(e, showArtist) {
   if (ahead && days >= 0) bits.unshift(`<span class="soon">${days === 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`}</span>`);
   if (showArtist && A(e.artist_id)) bits.push(`<a href="#/a/${e.artist_id}">${esc(A(e.artist_id).name)}</a>`);
   bits.push(esc(SOURCES[e.source] || e.source));
+  for (const other of e.also || []) bits.push(link(other.url, other.source, `also on ${esc(SOURCES[other.source] || other.source)}`));
+  if (p.price_min) bits.push(esc(money(p)));
+  if (e.km != null) bits.push(`${fmt(e.km)} km away`);
+  if (e.best != null) bits.push(`<a href="/calendar.ics?${esc(new URLSearchParams({ source: e.source, id: e.source_id, tz: TZ }))}">Add to calendar</a>`);
   const place = [p.venue, p.city, p.country].filter(Boolean).join(", ");
   if (place) bits.push(esc(place));
   if (["cancelled", "postponed", "rescheduled"].includes(p.status)) bits.push(`<span class="err">${p.status}</span>`);
   if (p.tour) bits.push(esc(p.tour));
   if (p.kinds && p.kinds.length) bits.push(esc(p.kinds.join(" · ")));
   if (p.songs) bits.push(`${p.songs} songs`);
-  const title = e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener${e.source === "jambase" ? " nofollow" : ""}">${esc(e.title)}</a>` : esc(e.title);
+  const title = link(e.url, e.source, esc(e.title));
   const partial = p.first_release_date && p.first_release_date.length < 10 ? p.first_release_date : "";
   return `<div class="ev"><div class="date">${partial ? esc(partial) : day(when)}</div><div class="body">${thumb}<div><div class="t">${title}</div><div class="meta">${bits.join("<span>·</span>")}</div></div></div></div>`;
 }
@@ -422,6 +443,56 @@ async function upcomingPage(title, sub, draw) {
   } catch (err) { if (host.isConnected) host.innerHTML = `<div class="empty err">${esc(err.message)}</div>`; }
 }
 
+let concertOrder = "date";
+async function saveHome(body) {
+  const { csrf } = await me;
+  await api("/api/home", body, { "X-CSRF-Token": csrf });
+  me = api("/api/me");
+  concertOrder = body.clear ? "date" : "best";
+  renderConcerts();
+}
+async function homeControls() {
+  const locate = $("#locate"), forget = $("#forget"), note = $("#place");
+  const say = text => { note.textContent = text; };
+  const failed = err => say(`Could not save your location: ${err.message}`);
+  locate.onclick = () => {
+    if (!navigator.geolocation) return say("This browser cannot share a location.");
+    say("Waiting for your browser…");
+    navigator.geolocation.getCurrentPosition(
+      p => saveHome({ lat: p.coords.latitude, lon: p.coords.longitude }).catch(failed),
+      err => say(`Location not shared: ${err.message}`), { timeout: 15000 });
+  };
+  forget.onclick = () => saveHome({ clear: true }).catch(failed);
+  try {
+    const { home } = await me;
+    forget.hidden = !home;
+    locate.textContent = home ? "Update my location" : "Use my location";
+    say(home ? "Best for you weighs distance, date and price."
+      : "Best for you weighs date and price. Share your location to include distance.");
+  } catch (err) { say(err.message); }
+}
+
+const renderTours = () => upcomingPage("Tours", "Upcoming shows grouped by artist and tour.", (host, { concerts }) => {
+  if (!concerts.length) {
+    host.innerHTML = `<div class="empty">No upcoming concerts found for your artists.</div>`;
+    return;
+  }
+  const groups = new Map();
+  for (const e of concerts) {
+    const key = JSON.stringify([e.artist_id, e.payload.tour || ""]);
+    groups.set(key, [...(groups.get(key) || []), e]);
+  }
+  host.innerHTML = [...groups.values()].map(list => {
+    const first = list[0], last = list[list.length - 1], tour = first.payload.tour;
+    const artist = A(first.artist_id) ? A(first.artist_id).name : "";
+    const countries = [...new Set(list.map(e => e.payload.country).filter(Boolean))].map(countryName);
+    const span = list.length > 1 ? `${day(first.event_time)} to ${day(last.event_time)}` : day(first.event_time);
+    return `<details class="tour"><summary><strong>${esc(artist)}${tour ? `: ${esc(tour)}` : ""}</strong>
+      <span>${fmt(list.length)} show${list.length === 1 ? "" : "s"} · ${esc(span)}${countries.length ? ` · ${esc(countries.join(", "))}` : ""}</span></summary>
+      ${list.map(r => eventHtml(r, false)).join("")}</details>`;
+  }).join("");
+});
+
 const renderConcerts = () => upcomingPage("Upcoming concerts", "Shows from today onward for the artists you follow.", (host, { concerts }) => {
   if (!concerts.length) {
     host.innerHTML = `<div class="empty">No upcoming concerts found for your artists.</div>`;
@@ -435,13 +506,22 @@ const renderConcerts = () => upcomingPage("Upcoming concerts", "Shows from today
       <input type="search" id="where" placeholder="City, venue or show…" aria-label="Search by city, venue or show">
       <select id="who-plays" aria-label="Artist"><option value="">All artists</option>${options(artists)}</select>
       <select id="country" aria-label="Country"><option value="">All countries</option>${options(countries)}</select>
-    </div><div class="sub" id="count" aria-live="polite"></div><div id="shows"></div>`;
+      <select id="order" aria-label="Sort"><option value="date">Sort by date</option><option value="best">Sort by best for you</option></select>
+    </div>
+    <div class="toolbar"><button id="locate">Use my location</button><button id="forget" hidden>Forget my location</button>
+      <a class="btn-link" href="/calendar.ics?tz=${encodeURIComponent(TZ)}">Download all (.ics)</a></div>
+    <div class="sub" id="place" aria-live="polite"></div><div class="sub" id="count" aria-live="polite"></div><div id="shows"></div>`;
+  $("#order").value = concertOrder;
+  homeControls();
   const apply = () => {
     const text = $("#where").value.trim().toLowerCase(), artist = $("#who-plays").value, country = $("#country").value;
     const rows = concerts.filter(e => (!artist || e.artist_id === artist) && (!country || e.payload.country === country)
       && (!text || [e.title, name(e), e.payload.venue, e.payload.city].join(" ").toLowerCase().includes(text)));
     $("#count").textContent = `${fmt(rows.length)} show${rows.length === 1 ? "" : "s"}`;
-    $("#shows").innerHTML = rows.length ? byMonth(rows) : `<div class="empty">No shows match.</div>`;
+    concertOrder = $("#order").value;
+    $("#shows").innerHTML = !rows.length ? `<div class="empty">No shows match.</div>`
+      : concertOrder === "date" ? byMonth(rows)
+      : `<div class="list">${[...rows].sort((a, b) => a.best - b.best).map(r => eventHtml(r, true)).join("")}</div>`;
   };
   host.querySelectorAll("input, select").forEach(el => el.oninput = apply);
   apply();
@@ -462,7 +542,7 @@ function route() {
     while (p && !expanded.has(p.id)) { expanded.add(p.id); p = A(p.id).parents[0]; }
   }
   renderTree();
-  const page = { "#/add": renderAdd, "#/concerts": renderConcerts, "#/releases": renderReleases }[location.hash];
+  const page = { "#/add": renderAdd, "#/concerts": renderConcerts, "#/tours": renderTours, "#/releases": renderReleases }[location.hash];
   document.querySelectorAll(".home-btn").forEach(b => b.classList.toggle("active",
     !current && b.getAttribute("href") === (page ? location.hash : "#/")));
   page ? page() : current ? renderArtist(current) : renderHome();

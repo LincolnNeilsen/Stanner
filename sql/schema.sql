@@ -58,6 +58,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE users ADD COLUMN IF NOT EXISTS home_lat double precision;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS home_lon double precision;
+
 CREATE TABLE IF NOT EXISTS user_follows (
   user_id bigint NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   mbid text NOT NULL,

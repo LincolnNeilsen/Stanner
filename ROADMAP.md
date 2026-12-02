@@ -86,13 +86,13 @@ Each phase ends with a check. Don't start the next until it passes.
 ### 3. Concerts and the two questions (Wed 12/2)
 - [ ] If the key isn't approved yet, build and test against a sample response from the API docs.
 - [x] JamBase source for upcoming shows of directly followed artists, weekly, capped per 31 days.
-- [ ] Check JamBase against a live response once the key is in `.env`.
-- [ ] Ticketmaster on: store price range, on-sale status, venue lat/lon.
+- [x] Check JamBase against a live response once the key is in `.env`.
+- [ ] Ticketmaster on: price range and venue lat/lon are stored; on-sale status is not; check against a live response.
 - [ ] Save each artist's Ticketmaster ID and query by it; name matching mixes up artists across genres.
 - [ ] Add non-K-pop, non-country artists to test coverage.
 - [x] YouTube 30-day refresh job (`python -m stanner refresh-youtube`; needs a weekly schedule).
 - [ ] "Next ___ for artist": one query (includes the member tree), one endpoint, one UI control.
-- [ ] Tours: a view grouping concerts by artist + tour name. No `tours` table yet.
+- [x] Tours: a view grouping concerts by artist + tour name. No `tours` table yet.
 
 **Check:** each followed artist shows a next concert or "none announced".
 
@@ -104,8 +104,9 @@ Each phase ends with a check. Don't start the next until it passes.
 - [x] Pipeline follows the union of `follows.toml` and `user_follows`. New follows fill in on the next ingest run. Cap follows per user.
 - [x] Per-user feed and upcoming concerts.
 - [x] Dashboard pages for upcoming concerts and upcoming releases.
-- [ ] Best concert: rank by distance (home location on the user), date, price; missing price stays neutral.
-- [ ] `.ics` download per show. Conflict flag only if time allows (needs the user's calendar uploaded or linked).
+- [x] Best concert: rank by distance (home location on the user), date, price; missing price stays neutral.
+- [x] `.ics` download per show.
+- [ ] Conflict flag only if time allows (needs the user's calendar uploaded or linked).
 
 **Check:** a second user sees only their own follows; the `.ics` opens in a calendar.
 
@@ -142,4 +143,4 @@ Each phase ends with a check. Don't start the next until it passes.
 **Fallback:** if phase 2 isn't passing by Tuesday night, keep reading BigQuery from the container and move the database after the demo.
 
 ## Later
-Matching duplicate concerts across Ticketmaster, JamBase and setlist.fm on artist, date and venue, tiered YouTube checks past 400 channels, user or artist event submissions (needs moderation), Google Calendar sync, email digest (SES), custom domain, queue between fetch and load (SQS), `tours` table.
+tiered YouTube checks past 400 channels, user or artist event submissions (needs moderation), Google Calendar sync, email digest (SES), custom domain, queue between fetch and load (SQS), `tours` table.
