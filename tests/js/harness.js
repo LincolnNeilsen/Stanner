@@ -20,7 +20,7 @@ const SOLO = "55555555-5555-5555-5555-555555555555";
 
 function artist(id, name, extra = {}) {
   return { id, name, mb_name: name, kind: "person", youtube_channel_id: null, genres: [], default_genres: [],
-    custom_genres: false, children: [], parents: [], counts: {}, total: 0, last: null, ...extra };
+    custom_genres: false, children: [], parents: [], counts: {}, total: 0, last: null, new_release: false, ...extra };
 }
 
 function graph() {
@@ -59,10 +59,10 @@ async function start(t, options = {}) {
   const calls = [];
   const state = { graph: options.graph || graph() };
   const routes = {
-    "/api/me": () => ({ email: "me@example.com", csrf: "token", home: false, units: "km", order: "date", admin: false }),
+    "/api/me": () => ({ email: "me@example.com", name: "Morgan Kay", home_at: null, csrf: "token", home: false, units: "km", order: "date", admin: false }),
     "/api/graph": () => state.graph,
     "/api/events": () => [],
-    "/api/upcoming": () => ({ concerts: [], releases: [], teasers: [] }),
+    "/api/upcoming": () => ({ concerts: [], releases: [], teasers: [], played: [] }),
     ...options.routes,
   };
   w.fetch = async (url, init = {}) => {
@@ -86,8 +86,7 @@ async function start(t, options = {}) {
   const intervals = [];
   w.setInterval = fn => intervals.push(fn);
   w.scrollTo = () => {};
-  const narrow = { matches: Boolean(options.narrow) };
-  w.matchMedia = () => narrow;
+  w.matchMedia = query => ({ matches: Boolean(options.narrow) && query.includes("max-width") });
   for (const [key, value] of Object.entries(options.storage || {})) w.localStorage.setItem(key, value);
   if (options.brokenStorage) {
     w.Storage.prototype.getItem = w.Storage.prototype.setItem = () => { throw new Error("blocked"); };
@@ -100,7 +99,7 @@ async function start(t, options = {}) {
   const $ = selector => w.document.querySelector(selector);
   const $$ = selector => [...w.document.querySelectorAll(selector)];
   return {
-    w, $, $$, calls, routes, state, errors, intervals, narrow, settle,
+    w, $, $$, calls, routes, state, errors, intervals, settle,
     run: code => vm.runInContext(code, context),
     text: selector => $(selector).textContent.replace(/\s+/g, " ").trim(),
     sent: route => calls.filter(c => c.route === route),
@@ -115,6 +114,10 @@ async function start(t, options = {}) {
     async type(selector, value, type = "input") {
       $(selector).value = value;
       await this.fire(selector, type);
+    },
+    async key(key, target) {
+      (target ? $(target) : w.document.body).dispatchEvent(new w.KeyboardEvent("keydown", { key, bubbles: true }));
+      await settle();
     },
     async go(hash) {
       w.location.hash = hash;

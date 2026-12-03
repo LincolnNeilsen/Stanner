@@ -76,31 +76,41 @@ docker compose -f compose.yaml -f compose.bigquery.yaml run --rm app sh -c "pip 
 ```
 
 ## Web app
-`/` is the landing page. Register or log in to reach the dashboard at `/app`; log out from the bottom of the sidebar. Passwords are stored hashed in Postgres. Each account has its own follows (up to 50): use **+ Add artists** to search MusicBrainz, then follow or unfollow. If MusicBrainz is busy, search and follow try again up to 3 times, pausing 1, 2 and 3 seconds. Results show up to two genres, taken from MusicBrainz community tags that match its genre list; artists nobody has tagged show none. A new account starts empty.
+`/` is the landing page, which the Stanner logo opens; when logged in it offers **Open your shelf**. Its demos are the dashboard itself at the public `/demo`, filled with made-up data from `web/static/demo.html`; changes are refused and nothing is saved. Register (display name, email, password) or log in to reach the dashboard at `/app`; log out from the menu under your initials. Without **Keep me logged in**, the session ends when the browser closes. Passwords are stored hashed in Postgres. Each account has its own follows (up to 50): use **+ Add artists** to search MusicBrainz, then follow or unfollow. If MusicBrainz is busy, search and follow try again up to 3 times, pausing 1, 2 and 3 seconds. Results show up to two genres, taken from MusicBrainz community tags that match its genre list; artists nobody has tagged show none. A new account starts empty.
 
 Ingest covers the artists in `config/follows.toml` plus everything any account follows. A newly followed artist shows no events, members or sub-units until ingest runs; run `musicbrainz` first, then the other sources:
 ```powershell
 docker compose run --rm app python -m stanner run musicbrainz youtube setlistfm
 ```
 
-Every account has a **Favorites** group that can't be deleted. Click the star next to a followed artist (sidebar, artist page or Groups) to add or remove it.
+The dashboard is one page (`web/static/index.html`) with these views:
+
+| View | What it shows |
+| --- | --- |
+| **Shelf** | Followed artists as jewel cases, arranged by group, A–Z, activity or genre, with dots for new releases (past 7 days) and shows within 160 km or 100 mi. Click one for its feed, concerts, releases, videos and members. **All activity** is the combined feed. |
+| **Concerts** | A flip-through album of upcoming shows. Each photo opens that artist's or group's list; **All shows and filters** is the full list. |
+| **Tours** | An artist's or group's stops (past 60 days and upcoming) on a map. |
+| **Releases** | Upcoming releases and teasers as TV channels (arrow keys, 0–6). |
+| **Groups** | Groups as frames on a wall. Open one for its feed and to add or remove artists. |
+
+There are no artist photos or cover art; initials and striped placeholders stand in. The map uses Leaflet from unpkg and OpenStreetMap tiles, and every page loads Google Fonts; if the map can't load, the stop list still works.
+
+Every account has a **Favorites** group that can't be deleted. Click the star next to an artist (artist drawer, artist page or a group) to add or remove it.
 
 Each artist is stored once in `artists` and shared by everyone; a follow only links a user to it. Following an artist adds it there right away, and a `musicbrainz` run never removes one that someone follows.
 
-**Edit genre** on a followed artist's page sets up to two genres of your own, saved in lowercase. Only your view changes: the sidebar, Groups, genre feeds and your search results use it, and the first genre picks the section. **Reset to default** brings back the MusicBrainz genres. Unfollowing discards your choice.
+**Edit genre** on a followed artist's page sets up to two genres of your own, saved in lowercase. Only your view changes: the shelf, genre feeds and your search results use it, and the first genre picks the shelf. **Reset to default** brings back the MusicBrainz genres. Unfollowing discards your choice.
 
-**Groups** holds your own sets of followed artists (up to 20 besides Favorites); drag an artist from the list there or from the sidebar onto a group, or (by touch or keyboard) click the artist and then the group's Add button. Below your groups, the same artists sorted by their top MusicBrainz genre; each has its own feed. **Sort by genre** in the sidebar does the same sorting there. Click a genre heading in either place to collapse it; the choice is remembered in that browser. Genres for artists already stored appear after the next `musicbrainz` run.
+**Groups** holds your own sets of followed artists (up to 20 besides Favorites). **Genre** on the shelf sorts artists by their top MusicBrainz genre, and each genre has its own feed. Genres for artists already stored appear after the next `musicbrainz` run. Every page ends with the same footer (`web/templates/_footer.html`).
 
-The **«** button hides the sidebar on wide screens; the **☰ Artists** button brings it back. Every page ends with the same footer (`web/templates/_footer.html`), placed after the content, so on long pages it appears once you scroll to the bottom.
+**All shows and filters** under Concerts lists shows from today onward, filtered by text, artist and country. The same show from two sources (same artist, date, and venue or city) appears once. **Add to calendar** on a show, or **Download all (.ics)**, gives a calendar file.
 
-**Upcoming concerts** lists shows from today onward, filtered by text, artist and country. The same show from two sources (same artist, date, and venue or city) appears once. **Tours** groups those shows by artist and tour name. **Add to calendar** on a show, or **Download all (.ics)**, gives a calendar file.
+**Sort by best for you** gives each show a score where lower is better: one point for every 50 km from home, 100 in ticket price, or 365 days of waiting, so distance counts far more than price, and date least. A missing distance or price counts as typical (the median of the others), so it neither helps nor hurts. Prices in a less common currency count as missing. Cancelled shows go last. Home is the browser's location, only if shared, rounded to about 10 km. Distance and price appear only where a source supplies them; JamBase rows gain them at their next weekly refresh, and its prices are often empty. **Releases** covers dated releases from today onward and official teasers from the last 30 days. "Today" follows the browser's time zone.
 
-**Sort by best for you** gives each show a score where lower is better: one point for every 50 km from home, 100 in ticket price, or 365 days of waiting, so distance counts far more than price, and date least. A missing distance or price counts as typical (the median of the others), so it neither helps nor hurts. Prices in a less common currency count as missing. Cancelled shows go last. Home is the browser's location, only if shared, rounded to about 10 km. Distance and price appear only where a source supplies them; JamBase rows gain them at their next weekly refresh, and its prices are often empty. **Upcoming releases** lists dated releases from today onward and official teasers from the last 30 days. "Today" follows the browser's time zone.
-
-**Profile** (bottom of the sidebar, `/profile`) sets distance units (kilometers or miles) and the default concert sort, removes the saved location, lists followed artists with an **Unfollow** button for each, changes the password (which logs out other devices) and deletes the account after a password check. The privacy policy is at `/privacy`.
+**Profile** (account menu, `/profile`) sets distance units (kilometers or miles) and the default concert sort, removes the saved location, lists followed artists with an **Unfollow** button for each, changes the password (which logs out other devices) and deletes the account after a password check. The privacy policy is at `/privacy`.
 
 ## Admin account
-`/admin` shows pipeline status, recent ingest runs and their error text. Everyone else gets "not found", and admins see an **Admin** link at the bottom of the sidebar. No account is an admin until you make it one: register it in the web app, then run this with its email (`--remove` takes access away):
+`/admin` shows pipeline status, recent ingest runs and their error text. Everyone else gets "not found", and admins see an **Admin** link in the account menu. No account is an admin until you make it one: register it in the web app, then run this with its email (`--remove` takes access away):
 ```powershell
 docker compose run --rm app python -m stanner admin you@example.com
 ```

@@ -188,7 +188,91 @@ class Database(TestDatabase):
         add_follow("g")
         found = {k: [e["source_id"] for e in v] for k, v in client.get("/api/upcoming").get_json().items()}
         self.assertEqual(found, {"concerts": ["show-today", "later-show"], "releases": ["out-today", "album-soon"],
-                                 "teasers": ["teaser-new", "teaser-week"]})
+                                 "teasers": ["teaser-new", "teaser-week"], "played": []})
+
+    def test_recently_played_shows_with_a_place_are_listed_for_the_tour_map(self):
+        now = db.now()
+
+        def show(sid, days, payload=None):
+            when = now + timedelta(days=days)
+            return event("jambase", sid, "g", "concert", sid, "u", published_at=when, event_time=when, payload=payload)
+
+        place = {"lat": 40.2, "lon": -111.6}
+        db.insert_events([show("last-week", -7, place), show("yesterday", -2, place), show("no-place", -3),
+                          show("long-ago", -90, place), show("ahead", 9, place)])
+        client = web.app.test_client()
+        register(client, "played@example.com")
+        add_follow("g")
+        found = client.get("/api/upcoming").get_json()
+        self.assertEqual([e["source_id"] for e in found["played"]], ["last-week", "yesterday"])
+        self.assertEqual([e["source_id"] for e in found["concerts"]], ["ahead"])
+
+    def test_the_shelf_knows_new_releases(self):
+        now = db.now()
+
+        def release(artist, days):
+            when = now + timedelta(days=days)
+            return event("musicbrainz", f"{artist}{days}", artist, "release", "Album", "u",
+                         published_at=when, event_time=when)
+
+        client = web.app.test_client()
+        register(client, "fresh@example.com")
+        for aid in ("new", "old", "soon"):
+            add_follow(aid, aid)
+        db.insert_events([release("new", -2), release("old", -20), release("soon", 20)])
+        web._cache.clear()
+        found = graph_of(client)["artists"]
+        self.assertEqual({i: a["new_release"] for i, a in found.items()}, {"new": True, "old": False, "soon": False})
+
+    def test_registration_asks_for_a_name_and_agreement(self):
+        client = web.app.test_client()
+        base = {"email": "mk@example.com", "password": PASSWORD, "confirm": PASSWORD, "name": "Morgan Kay",
+                "agree": "on"}
+        for missing in ("name", "agree"):
+            r = submit(client, "/register", **{**base, missing: "  " if missing == "name" else ""})
+            self.assertEqual(r.status_code, 400, missing)
+        self.assertEqual(submit(client, "/register", **{**base, "name": "x" * 61}).status_code, 400)
+        self.assertEqual(db.query("SELECT 1 FROM users"), [])
+        self.assertEqual(submit(client, "/register", **{**base, "name": "  Morgan   Kay "}).status_code, 302)
+        me = client.get("/api/me").get_json()
+        self.assertEqual((me["name"], me["home_at"]), ("Morgan Kay", None))
+        client.post("/api/home", json={"lat": 40.23, "lon": -111.66}, headers={"X-CSRF-Token": me["csrf"]})
+        self.assertEqual(client.get("/api/me").get_json()["home_at"], [40.2, -111.7])
+
+    def test_public_pages_follow_the_design(self):
+        client = web.app.test_client()
+        landing = client.get("/").get_data(as_text=True)
+        self.assertIn("Every artist you follow, in one place.", landing)
+        for section in ("shelf", "concerts", "tours", "releases", "groups"):
+            self.assertIn(f'<section id="{section}"', landing)
+        for view in ("", "concerts", "tours", "releases", "groups"):
+            self.assertIn(f'src="/demo#/{view}"', landing)
+        demo = client.get("/demo")
+        self.assertEqual(demo.status_code, 200)
+        self.assertIn(b"Create a free account to make changes.", demo.data)
+        self.assertIn(b'id="view"', demo.data)
+        self.assertEqual(demo.headers["X-Frame-Options"], "SAMEORIGIN")
+        self.assertEqual(client.get("/login").headers["X-Frame-Options"], "DENY")
+        login_page = client.get("/login").get_data(as_text=True)
+        for text in ("Admit one", 'name="remember"', 'id="account"', 'href="/register"'):
+            self.assertIn(text, login_page)
+        register_page = client.get("/register").get_data(as_text=True)
+        for text in ("All access", "Member pass", 'name="name"', 'name="agree"', 'id="meter"', 'href="/privacy"'):
+            self.assertIn(text, register_page)
+        again = submit(client, "/register", email="kept@example.com", password="short", confirm="short",
+                       name='Kay "K"', agree="on").get_data(as_text=True)
+        self.assertIn('value="Kay &#34;K&#34;"', again)
+        self.assertIn('value="kept@example.com"', again)
+        policy = client.get("/privacy").get_data(as_text=True)
+        for text in ("display name", "Google Fonts", "OpenStreetMap", "unpkg"):
+            self.assertIn(text, policy)
+
+    def test_staying_logged_in_is_a_choice(self):
+        register(web.app.test_client(), "stay@example.com")
+        for remember, lasting in (("on", True), ("", False)):
+            client = web.app.test_client()
+            r = submit(client, "/login", email="stay@example.com", password=PASSWORD, remember=remember)
+            self.assertEqual("Expires=" in r.headers["Set-Cookie"], lasting, remember)
 
     def test_today_is_the_viewers_day(self):
         def utc(*args):
@@ -313,6 +397,13 @@ class Database(TestDatabase):
         self.assertEqual((me["units"], me["order"]), ("mi", "best"))
 
         db.query("UPDATE users SET home_lat = 40.2, home_lon = -111.7 RETURNING id")
+        for path in ("/", "/privacy", "/profile", "/app", "/demo"):
+            self.assertIn("<title>Stanner</title>", client.get(path).get_data(as_text=True), path)
+        for path in ("/login", "/register"):
+            self.assertIn("<title>Stanner</title>", web.app.test_client().get(path).get_data(as_text=True), path)
+        self.assertIn("rounded to about 6 miles", client.get("/profile").get_data(as_text=True))
+        post("/profile/preferences", units="km", concert_order="best")
+        self.assertIn("rounded to about 10 km", client.get("/profile").get_data(as_text=True))
         self.assertEqual(post("/profile/location/remove"), 302)
         self.assertFalse(client.get("/api/me").get_json()["home"])
 
@@ -567,7 +658,7 @@ class Database(TestDatabase):
 
     def test_accounts(self):
         client = web.app.test_client()
-        self.assertIn(b"Create an account", client.get("/").data)
+        self.assertIn(b"Create a free account", client.get("/").data)
         self.assertEqual(client.get("/app").headers["Location"], "/login")
         for path, method in (("/api/graph", "get"), ("/api/me", "get"), ("/api/events", "post")):
             self.assertEqual(getattr(client, method)(path).status_code, 401, path)
@@ -593,7 +684,12 @@ class Database(TestDatabase):
             self.assertIn("csrf", s)
         with client.get("/app") as page:
             self.assertEqual(page.status_code, 200)
-        self.assertEqual(client.get("/").headers["Location"], "/app")
+        with client.get("/app") as page:
+            self.assertIn(b'<a class="logo" href="/"', page.data)
+        home = client.get("/")
+        self.assertEqual(home.status_code, 200)
+        self.assertIn(b"Open your shelf", home.data)
+        self.assertNotIn(b"Create a free account", home.data)
         self.assertEqual(client.post("/api/events", data="{}", content_type="text/plain").status_code, 415)
         self.assertEqual(register(web.app.test_client(), "a@example.com").status_code, 409)
 
@@ -623,7 +719,8 @@ def submit(client, path, **form):
 
 
 def register(client, email, password=PASSWORD, confirm=None):
-    return submit(client, "/register", email=email, password=password, confirm=confirm or password)
+    return submit(client, "/register", email=email, password=password, confirm=confirm or password,
+                  name="Test Fan", agree="on")
 
 
 def login(client, email, password=PASSWORD):

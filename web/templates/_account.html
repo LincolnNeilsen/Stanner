@@ -1,0 +1,55 @@
+<script>
+(() => {
+  const form = document.querySelector("#account"), register = form.dataset.mode === "register";
+  const $ = id => document.getElementById(id);
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  const LEVELS = [["Too short", "#d9d3c9"], ["Weak", "#c2335f"], ["Okay", "#d98a2b"], ["Good", "#7fa35a"], ["Strong", "#2f7f55"]];
+  const strength = p => {
+    if (p.length < 8) return 0;
+    const mixed = /[A-Z]/.test(p) && /[a-z]/.test(p), digit = /\d/.test(p), symbol = /[^A-Za-z0-9]/.test(p);
+    return Math.min(4, 1 + (p.length >= 12) + mixed + (digit && symbol));
+  };
+  function problems() {
+    const email = $("email").value.trim(), password = $("password").value, found = {};
+    if (register && !$("name").value.trim()) found.name = "Add a display name.";
+    if (!email) found.email = "Enter your email.";
+    else if (!EMAIL.test(email)) found.email = "That email doesn't look right.";
+    if (!password) found.password = "Enter your password.";
+    else if (register && password.length < 8) found.password = "Use at least 8 characters.";
+    if (register && $("confirm").value !== password) found.confirm = "The passwords don't match.";
+    if (register && !$("agree").checked) found.agree = "Please confirm you've read the privacy policy.";
+    return found;
+  }
+  let tried = false;
+  function update() {
+    $("holder").textContent = $(register ? "name" : "email").value.trim() || "—";
+    if (register) {
+      const password = $("password").value, level = strength(password);
+      $("strength").hidden = !password;
+      $("meterlabel").textContent = LEVELS[level][0];
+      [...$("meter").children].forEach((bar, i) => { bar.style.background = i < Math.max(level, 1) ? LEVELS[Math.max(level, 1)][1] : ""; });
+    }
+    const found = tried ? problems() : {};
+    for (const name of register ? ["name", "email", "password", "confirm", "agree"] : ["email", "password"]) {
+      $(`e-${name}`).textContent = found[name] || "";
+      $(name).setAttribute("aria-invalid", String(Boolean(found[name])));
+      $(name).parentElement?.classList.toggle("bad-field", Boolean(found[name]));
+    }
+  }
+  form.noValidate = true;
+  form.addEventListener("input", update);
+  form.addEventListener("change", update);
+  $("toggle").addEventListener("click", () => {
+    const hidden = $("password").type === "password";
+    $("password").type = hidden ? "text" : "password";
+    $("toggle").textContent = hidden ? "Hide" : "Show";
+  });
+  form.addEventListener("submit", e => {
+    tried = true;
+    update();
+    if (Object.keys(problems()).length) return e.preventDefault();
+    $("submit").textContent = register ? "Creating account…" : "Logging in…";
+    $("submit").setAttribute("aria-busy", "true");
+  });
+})();
+</script>

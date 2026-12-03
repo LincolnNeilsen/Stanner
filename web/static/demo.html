@@ -1,0 +1,63 @@
+<style>
+.top, .site-footer, .credit, .page .foot span:first-child { display: none !important; }
+#view { padding-top: 24px; }
+</style>
+<script>
+(() => {
+  Storage.prototype.getItem = Storage.prototype.setItem = () => { throw new Error("demo"); };
+  document.addEventListener("click", e => {
+    const link = e.target.closest("a");
+    if (link && link.target !== "_blank" && !link.getAttribute("href")?.startsWith("#")) e.preventDefault();
+  }, true);
+
+  const id = n => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
+  const when = days => new Date(Date.now() + days * 864e5).toISOString();
+  const ARTISTS = [["Cedar & Salt", "folk", 14], ["HALO9", "k-pop", 21], ["June Okafor", "r&b", 9], ["Little Comet", "indie", 6],
+    ["Marisol Vega", "latin", 11], ["Neon Harbor", "electronic", 17], ["Paper Lanterns", "indie", 8], ["Quiet Machines", "rock", 26],
+    ["Static Orchard", "rock", 12], ["The Night Ferries", "folk", 19], ["Velvet Transit", "jazz", 5], ["Dusty Halloway", "country", 15]];
+  const artists = {};
+  const add = (n, name, genre, releases, extra) => {
+    artists[id(n)] = { id: id(n), name, mb_name: name, kind: "group", genres: [genre], default_genres: [genre],
+      counts: { release: releases, video: releases * 2, concert: 4 }, total: releases * 3 + 4, children: [], parents: [], ...extra };
+  };
+  ARTISTS.forEach(([name, genre, releases], n) => add(n, name, genre, releases, { new_release: n === 1 || n === 6 }));
+  [["Rin", 12], ["Dae", 13]].forEach(([name, n]) => {
+    add(n, name, "k-pop", 2, { kind: "person", parents: [{ id: id(1), relation: "member", ended: false }] });
+    artists[id(1)].children.push({ id: id(n), relation: "member", ended: false });
+  });
+
+  const SHOWS = [
+    [0, -34, "Seattle", "Showbox", 47.61, -122.34, 700], [0, -20, "Portland", "Revolution Hall", 45.52, -122.66, 640], [0, -6, "Boise", "Knitting Factory", 43.62, -116.2, 290],
+    [0, 3, "Salt Lake City", "The Depot", 40.76, -111.9, 40], [0, 8, "Denver", "Mission Ballroom", 39.74, -104.99, 370], [0, 15, "Kansas City", "Uptown Theater", 39.06, -94.59, 900], [0, 22, "Chicago", "United Center Arena", 41.88, -87.67, 1250],
+    [1, 12, "Las Vegas", "Desert Dome", 36.17, -115.14, 330], [1, 45, "Los Angeles", "Harbor Stadium", 34.05, -118.24, 580], [2, 6, "Provo", "Velour", 40.23, -111.66, 3],
+    [5, 70, "Phoenix", "Footprint Arena", 33.45, -112.07, 520], [7, 95, "Salt Lake City", "Delta Center Arena", 40.77, -111.9, 40], [8, 400, "Denver", "Ball Arena", 39.75, -105.01, 370],
+    [9, 18, "Ogden", "Monarch", 41.22, -111.97, 72], [4, 410, "Austin", "Moody Amphitheater", 30.27, -97.74, 1050], [11, 430, "Nashville", "Ryman", 36.16, -86.78, 1390]];
+  const concerts = SHOWS.map(([n, days, city, venue, lat, lon, miles], i) => ({ source: "sample", source_id: `c${i}`, artist_id: id(n), type: "concert",
+    title: `${artists[id(n)].name} at ${venue}`, url: "", event_time: when(days), published_at: when(-40), km: miles * 1.609, best: miles + days,
+    payload: { venue, city, country: "US", lat, lon, price_min: 25 + (i * 13) % 70, currency: "USD", tour: n ? "" : "Long Way Round Tour" } }));
+  const releases = [[1, 5, "Glass Garden", "EP"], [6, 11, "Paper Moon", "Single"], [3, 19, "Northbound", "Album"], [7, 33, "Static Bloom", "Album"],
+    [12, 41, "Blue Hour", "Single"], [9, 58, "Open Water", "Album"], [2, 70, "Slow Burn", "EP"]]
+    .map(([n, days, title, kind], i) => ({ source: "sample", source_id: `r${i}`, artist_id: id(n), type: "release", title, url: "",
+      event_time: when(days), published_at: when(-i - 1), payload: { kinds: [kind] } }));
+  const videos = Object.values(artists).map((a, i) => ({ source: "sample", source_id: `v${i}`, artist_id: a.id, type: "video",
+    title: `${a.name}: official video`, url: "", published_at: when(-i - 2), payload: {} }));
+  const group = (n, name, members, favorite) => ({ id: n, name, favorite: Boolean(favorite), members: members.map(id) });
+  const graph = { artists, seeds: ARTISTS.map((_, n) => id(n)),
+    groups: [group(1, "Favorites", [0, 1, 6, 9], true), group(2, "Road trip", [2, 5, 7, 8])] };
+  const events = ({ ids, type, upcoming }) => [...releases, ...concerts, ...videos]
+    .filter(e => (!ids?.length || ids.includes(e.artist_id)) && (!type || e.type === type) && (!upcoming || new Date(e.event_time) > Date.now()))
+    .slice(0, 30);
+  const pages = {
+    "/api/me": () => ({ email: "demo@example.com", name: "Demo Fan", home_at: [40.2, -111.7], csrf: "", home: true, units: "mi", order: "best", admin: false }),
+    "/api/graph": () => graph,
+    "/api/events": events,
+    "/api/upcoming": () => ({ concerts: concerts.filter(e => new Date(e.event_time) > Date.now()),
+      played: concerts.filter(e => new Date(e.event_time) <= Date.now()), releases, teasers: [] }),
+  };
+  window.fetch = async (url, init = {}) => {
+    const page = pages[url.split("?")[0]];
+    const body = init.body ? JSON.parse(init.body) : {};
+    return { ok: Boolean(page), status: page ? 200 : 403, json: async () => page ? page(body) : { error: "Create a free account to make changes." } };
+  };
+})();
+</script>

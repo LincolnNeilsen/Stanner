@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block style %}
+.signin { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 8px 20px 40px; }
+.seg { display: flex; background: rgba(0,0,0,.06); border-radius: 999px; padding: 3px; gap: 2px; }
+.seg a { font-weight: 500; font-size: 14px; padding: 8px 18px; border-radius: 999px; text-decoration: none; color: var(--soft); }
+.seg a.on { background: var(--paper); color: var(--ink); }
+.ticket { width: 100%; max-width: 860px; display: flex; flex-wrap: wrap; filter: drop-shadow(0 24px 30px rgba(40,25,10,.22)) drop-shadow(0 2px 3px rgba(40,25,10,.12)); }
+.main { flex: 1 1 420px; min-width: 0; background: var(--paper); border-radius: 10px 0 0 10px; padding: 36px 40px 32px; }
+.eyebrow { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.main h1 { margin: 6px 0; }
+.main > p { margin: 0 0 20px; font-size: 14px; color: var(--soft); }
+.bad-field input { border-color: var(--accent); }
+.e { display: block; color: var(--accent); font-size: 12px; font-weight: 400; margin-top: 4px; }
+.e:empty { display: none; }
+.pw { position: relative; display: block; }
+.pw input { padding-right: 66px; }
+#toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; cursor: pointer; font: 500 12px var(--ui); color: var(--soft); padding: 6px 8px; }
+#strength { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+#meter { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+#meter i { height: 4px; border-radius: 2px; background: #e6e1d8; }
+#meterlabel { font: 11px var(--mono); color: var(--muted); min-width: 64px; text-align: right; }
+.check { display: flex; gap: 10px; align-items: center; font-weight: 400; }
+#account .btn { width: 100%; padding: 13px 22px; font-size: 15px; }
+#account .btn[aria-busy="true"] { opacity: .6; }
+.stub { flex: 0 0 230px; position: relative; display: flex; flex-direction: column; gap: 16px; padding: 30px 26px 26px 34px; border-radius: 0 10px 10px 0; color: #f7f5f1; background: {{ "#b8325a" if register else "#1f1d1a" }};
+  mask: radial-gradient(circle 14px at 0 0, transparent 98%, #000) top left / 100% 51% no-repeat, radial-gradient(circle 14px at 0 100%, transparent 98%, #000) bottom left / 100% 51% no-repeat; }
+.stub::before { content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; border-left: 2px dashed rgba(247,245,241,.45); }
+.stub .big { font: 800 44px/.9 var(--display); text-transform: uppercase; }
+.stub dl { margin: 0; font: 13px var(--mono); }
+.stub dt { font-size: 9px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
+.stub dd { margin: 0 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stub .small { font: 10px var(--mono); letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+.barcode { margin-top: auto; height: 44px; opacity: .85; background: repeating-linear-gradient(90deg, #f7f5f1 0 2px, transparent 2px 4px, #f7f5f1 4px 5px, transparent 5px 8px, #f7f5f1 8px 11px, transparent 11px 13px); }
+.fine { font: 11px/1.6 var(--mono); color: var(--muted); text-align: center; max-width: 520px; margin: 0; }
+@media (max-width: 700px) { .main { padding: 28px 22px; border-radius: 10px 10px 0 0; } .stub { flex: 1 1 100%; border-radius: 0 0 10px 10px; mask: none; } .stub::before { display: none; } }
+{% endblock %}
+{% block nav %}<a href="{{ url_for('landing') }}">← Back to home</a>{% endblock %}
+{% block page %}
+<div class="signin">
+  <div class="seg">
+    <a href="{{ url_for('auth.login') }}"{% if not register %} class="on"{% endif %}>Log in</a>
+    <a href="{{ url_for('auth.register') }}"{% if register %} class="on"{% endif %}>Create account</a>
+  </div>
+  <div class="ticket">
+    <div class="main">
+      <span class="eyebrow">{{ "New member" if register else "Welcome back" }}</span>
+      <h1>{{ "Create your account" if register else "Log in" }}</h1>
+      <p>{{ "Follow artists across every genre and get their releases, videos and shows in one place." if register else "Pick up where you left off on your shelf." }}</p>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" id="account" data-mode="{{ 'register' if register else 'login' }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {% if register %}
+        <label>Display name
+          <input id="name" name="name" value="{{ name }}" autocomplete="nickname" maxlength="60" placeholder="What should we call you?" required autofocus>
+          <span class="e" id="e-name"></span></label>
+        {% endif %}
+        <label>Email
+          <input type="email" id="email" name="email" value="{{ email }}" autocomplete="email" maxlength="254" placeholder="you@example.com" required{% if not register %} autofocus{% endif %}>
+          <span class="e" id="e-email"></span></label>
+        <label>Password
+          <span class="pw"><input type="password" id="password" name="password" autocomplete="{{ 'new-password' if register else 'current-password' }}"{% if register %} minlength="8" placeholder="At least 8 characters"{% else %} placeholder="Your password"{% endif %} maxlength="128" required>
+            <button type="button" id="toggle">Show</button></span>
+          {% if register %}<span id="strength" hidden><span id="meter"><i></i><i></i><i></i><i></i></span><span id="meterlabel"></span></span>{% endif %}
+          <span class="e" id="e-password"></span></label>
+        {% if register %}
+        <label>Confirm password
+          <input type="password" id="confirm" name="confirm" autocomplete="new-password" minlength="8" maxlength="128" required>
+          <span class="e" id="e-confirm"></span></label>
+        <label class="check"><input type="checkbox" id="agree" name="agree" required> <span>I've read the <a href="{{ url_for('privacy') }}">privacy policy</a>.</span></label>
+        <span class="e" id="e-agree"></span>
+        {% else %}
+        <label class="check"><input type="checkbox" name="remember" checked> Keep me logged in</label>
+        {% endif %}
+        <button class="btn" id="submit">{{ "Create account" if register else "Log in" }}</button>
+      </form>
+      <p class="alt">{% if register %}Already have an account? <a href="{{ url_for('auth.login') }}">Log in</a>{% else %}New to Stanner? <a href="{{ url_for('auth.register') }}">Create an account</a>{% endif %}</p>
+    </div>
+    <div class="stub" aria-hidden="true">
+      <span class="small">{{ "All access" if register else "Admit one" }}</span>
+      <span class="big">{{ "Member pass" if register else "Your shelf" }}</span>
+      <dl><dt>Holder</dt><dd id="holder">{{ (name if register else email) or "—" }}</dd>
+        <dt>Section</dt><dd>{{ "Every genre" if register else "Returning" }}</dd>
+        <dt>Home</dt><dd>{{ "Not set" if register else "Saved" }}</dd></dl>
+      <div class="barcode"></div>
+      <span class="small">{{ "No. 004 812" if register else "No. 001 337" }}</span>
+    </div>
+  </div>
+  <p class="fine">Stanner is free and non-commercial. We store your name, email, follows and optional home location. <a href="{{ url_for('privacy') }}">Privacy policy</a></p>
+</div>
+{% include "_account.html" %}
+{% endblock %}

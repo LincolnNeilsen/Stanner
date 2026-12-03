@@ -2,7 +2,7 @@
   "name": "stanner-dashboard-tests",
   "private": true,
   "scripts": {
-    "test": "c8 node --test dashboard.test.js"
+    "test": "c8 node --test dashboard.test.js pages.test.js"
   },
   "devDependencies": {
     "c8": "^10.1.3",

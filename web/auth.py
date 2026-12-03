@@ -16,6 +16,7 @@ bp = Blueprint("auth", __name__)
 log = logging.getLogger("stanner.web")
 
 MIN_PASSWORD, MAX_PASSWORD = 8, 128
+MAX_NAME = 60
 PREFERENCES = {"units": ("km", "mi"), "concert_order": ("date", "best")}
 SAVED = {"preferences": "Preferences saved.", "location": "Saved location removed.",
          "password": "Password changed. Other devices have been logged out."}
@@ -50,7 +51,7 @@ def init_app(app):
 def current_user() -> dict | None:
     if "user" not in g:
         uid = session.get("uid")
-        rows = db.query("""SELECT id, email, home_lat, home_lon, units, concert_order, is_admin FROM users
+        rows = db.query("""SELECT id, email, display_name, home_lat, home_lon, units, concert_order, is_admin FROM users
                            WHERE id = %(id)s AND session_version = %(v)s""",
                         {"id": uid, "v": session.get("version", 0)}) if uid else []
         g.user = rows[0] if rows else None
@@ -93,16 +94,17 @@ def check_csrf():
         abort(400, "This form expired. Go back, reload the page and try again.")
 
 
-def _sign_in(user_id: int, version: int = 0):
+def _sign_in(user_id: int, version: int = 0, remember: bool = True):
     session.clear()
     session["uid"] = user_id
     session["version"] = version
-    session.permanent = True
+    session.permanent = remember
     csrf_token()
 
 
 def _form_page(template: str, error: str | None = None, status: int = 200):
-    return render_template(template, error=error, email=request.form.get("email", "")), status
+    return render_template(template, error=error, email=request.form.get("email", ""),
+                           name=request.form.get("name", "")), status
 
 
 def _recent_failures(key: tuple) -> list[float]:
@@ -207,20 +209,26 @@ def register():
     check_csrf()
     email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
+    name = " ".join(request.form.get("name", "").split())
+    if not 1 <= len(name) <= MAX_NAME or "\x00" in name:
+        return _form_page("register.html", f"Enter a display name of up to {MAX_NAME} characters.", 400)
     if len(email) > 254 or not _EMAIL.fullmatch(email):
         return _form_page("register.html", "Enter a valid email address.", 400)
     if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
         return _form_page("register.html", f"Use a password of {MIN_PASSWORD} to {MAX_PASSWORD} characters.", 400)
     if password != request.form.get("confirm", ""):
         return _form_page("register.html", "The passwords don't match.", 400)
+    if not request.form.get("agree"):
+        return _form_page("register.html", "Agree to the privacy policy to create an account.", 400)
     try:
         rows = db.query("""WITH added AS (
-                             INSERT INTO users (email, password_hash) VALUES (%(e)s, %(h)s) RETURNING id
+                             INSERT INTO users (email, password_hash, display_name)
+                             VALUES (%(e)s, %(h)s, %(n)s) RETURNING id
                            ), favorites AS (
                              INSERT INTO user_groups (user_id, name, favorite) SELECT id, 'Favorites', true FROM added
                            )
                            SELECT id FROM added""",
-                        {"e": email, "h": generate_password_hash(password)})
+                        {"e": email, "h": generate_password_hash(password), "n": name})
     except psycopg.errors.UniqueViolation:
         return _form_page("register.html", "An account with that email already exists.", 409)
     _sign_in(rows[0]["id"])
@@ -246,7 +254,7 @@ def login():
         _failures[key] = recent + [time.monotonic()]
         return _form_page("login.html", "Wrong email or password.", 401)
     _failures.pop(key, None)
-    _sign_in(rows[0]["id"], rows[0]["session_version"])
+    _sign_in(rows[0]["id"], rows[0]["session_version"], bool(request.form.get("remember")))
     return redirect(url_for("dashboard"))
 
 

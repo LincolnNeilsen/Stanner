@@ -10,7 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import requests
-from flask import Flask, Response, abort, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, jsonify, render_template, request, url_for
 from flask.signals import got_request_exception
 
 import auth
@@ -61,7 +61,8 @@ def run(sql: str, **params):
 
 def build_graph():
     arts = {
-        a["id"]: {**a, "children": [], "parents": [], "counts": {}, "total": 0, "last": None}
+        a["id"]: {**a, "children": [], "parents": [], "counts": {}, "total": 0, "last": None,
+                  "new_release": False}
         for a in run("SELECT id, name, mb_name, kind, youtube_channel_id, genres FROM artists")
     }
     seen = set()
@@ -75,13 +76,16 @@ def build_graph():
     for r in run("""
         SELECT artist_id, type, COUNT(*) AS n,
                MAX(COALESCE(published_at, event_time))
-                 FILTER (WHERE COALESCE(published_at, event_time) <= now()) AS last
+                 FILTER (WHERE COALESCE(published_at, event_time) <= now()) AS last,
+               COALESCE(bool_or(type = 'release' AND COALESCE(event_time, published_at)
+                                BETWEEN now() - interval '7 days' AND now()), false) AS fresh
         FROM events GROUP BY 1, 2"""):
         a = arts.get(r["artist_id"])
         if not a:
             continue
         a["counts"][r["type"]] = r["n"]
         a["total"] += r["n"]
+        a["new_release"] = a["new_release"] or r["fresh"]
         if r["last"] and (not a["last"] or r["last"] > a["last"]):
             a["last"] = r["last"]
     return arts
@@ -105,7 +109,7 @@ def my_graph() -> dict:
         mine[aid] = arts.get(aid) or {
             "id": aid, "name": names[aid]["name"], "mb_name": names[aid]["name"], "kind": names[aid]["kind"],
             "youtube_channel_id": None, "genres": None, "children": [], "parents": [], "counts": {}, "total": 0,
-            "last": None}
+            "last": None, "new_release": False}
         queue += [c["id"] for c in mine[aid]["children"]]
     found = {i: {**a, "parents": [p for p in a["parents"] if p["id"] in mine]} for i, a in mine.items()}
     for mbid, follow in names.items():
@@ -155,7 +159,7 @@ def requested_mbid() -> str:
 @app.after_request
 def security_headers(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -163,9 +167,13 @@ def security_headers(response):
 
 @app.get("/")
 def landing():
-    if auth.current_user():
-        return redirect(url_for("dashboard"))
-    return render_template("landing.html")
+    return render_template("landing.html", signed_in=bool(auth.current_user()))
+
+
+@app.get("/demo")
+def demo():
+    page, sample = ((STATIC / name).read_text(encoding="utf-8") for name in ("index.html", "demo.html"))
+    return page.replace("<header", sample + "<header", 1), {"X-Frame-Options": "SAMEORIGIN"}
 
 
 @app.get("/app")
@@ -179,7 +187,9 @@ def dashboard():
 @login_required
 def me():
     user = auth.current_user()
-    return jsonify(email=user["email"], csrf=auth.csrf_token(), home=user["home_lat"] is not None,
+    at = [user["home_lat"], user["home_lon"]] if user["home_lat"] is not None else None
+    return jsonify(email=user["email"], name=user["display_name"], csrf=auth.csrf_token(), home=at is not None,
+                   home_at=at,
                    units=user["units"], order=user["concert_order"], admin=user["is_admin"])
 
 
@@ -355,10 +365,23 @@ def upcoming_for_user(tz) -> dict:
     return found
 
 
+def played_for_user(tz) -> list[dict]:
+    rows = db.query(f"""
+        SELECT e.source, e.source_id, e.artist_id, e.type, e.title, e.url, e.event_time, e.published_at, e.payload
+        FROM events e
+        WHERE e.artist_id = ANY(%(ids)s::text[]) AND e.source IN ({OFFICIAL}) AND e.type = 'concert'
+          AND e.event_time >= %(now)s::timestamptz - interval '60 days' AND NOT {FROM_TODAY}
+          AND e.payload->>'lat' IS NOT NULL AND e.payload->>'lon' IS NOT NULL
+        ORDER BY e.event_time, e.source, e.source_id
+        LIMIT 500""", {"ids": list(my_graph()["artists"]), **viewer_today(tz)})
+    return concerts.rank(concerts.merge(rows), None, db.now())
+
+
 @app.get("/api/upcoming")
 @login_required
 def upcoming_events():
-    found = upcoming_for_user(request.args.get("tz"))
+    tz = request.args.get("tz")
+    found = {**upcoming_for_user(tz), "played": played_for_user(tz)}
     return jsonify({section: plain(rows) for section, rows in found.items()})
 
 

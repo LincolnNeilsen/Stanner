@@ -73,9 +73,28 @@ test("a failed start offers to try again", async t => {
   assert.match(p.text("#view"), /error 500/);
   up = true;
   await p.click("#view button");
-  assert.match(p.text("#view"), /Everything you follow/);
+  assert.match(p.text("#view h1"), /Your shelf/);
   assert.equal(p.text("#who"), "me@example.com");
+  assert.equal(p.text("#avatar"), "MK");
   assert.equal(p.$("#csrf").value, "token");
+});
+
+test("the top bar marks the current page", async t => {
+  const p = await start(t);
+  const on = () => p.$$("#nav a.on").map(a => a.textContent);
+  assert.deepEqual(p.$$("#nav a").map(a => a.textContent), ["Shelf", "Concerts", "Tours", "Releases", "Groups"]);
+  assert.deepEqual(on(), ["Shelf"]);
+  for (const [hash, name] of [["#/concerts/all", "Concerts"], ["#/tours", "Tours"], ["#/releases", "Releases"],
+    ["#/g/1", "Groups"], ["#/groups/2", "Groups"]]) {
+    await p.go(hash);
+    assert.deepEqual(on(), [name], hash);
+  }
+  await p.go("#/add");
+  assert.deepEqual(on(), []);
+  p.$("#menu").open = true;
+  await p.click("#menu a");
+  await p.go("#/");
+  assert.equal(p.$("#menu").open, false);
 });
 
 test("a failed account lookup does not break the page", async t => {
@@ -84,97 +103,34 @@ test("a failed account lookup does not break the page", async t => {
   await p.click("#view button");
 });
 
-test("the tree expands, filters and opens artists", async t => {
-  const p = await start(t);
-  const names = () => p.$$("#tree .nm").map(n => n.textContent.trim());
-  assert.deepEqual(names(), ["Band", "Cara"]);
-  await p.click(`#tree [data-toggle="${GROUP}"]`);
-  assert.deepEqual(names(), ["Band", "Duo", "Ann", "Zed", "Cara"]);
-  await p.click(`#tree [data-toggle="${GROUP}"]`);
-  assert.deepEqual(names(), ["Band", "Cara"]);
-  await p.type("#find", "ann");
-  assert.deepEqual(names(), ["Ann · Band"]);
-  await p.type("#find", "the band");
-  assert.deepEqual(names(), ["Band"]);
-  await p.type("#find", "nobody");
-  assert.match(p.text("#tree"), /No match/);
-  await p.type("#find", "");
-  p.$("#side").classList.add("open");
-  await p.click("#tree .node .nm");
-  assert.equal(p.w.location.hash, `#/a/${GROUP}`);
-  assert.ok(!p.$("#side").classList.contains("open"));
-  await p.type("#find", "cara");
-  await p.go(`#/a/${SOLO}`);
-  assert.ok(p.$("#tree .node").classList.contains("active"));
-  await p.click("#tree");
-});
-
-test("genre sorting and collapsed headings are remembered", async t => {
-  const p = await start(t, { storage: { byGenre: "1", closedGenres: '["rock"]' } });
-  const heads = () => p.$$("#tree [data-genre]").map(h => `${h.dataset.genre}:${h.getAttribute("aria-expanded")}`);
-  assert.deepEqual(heads(), ["rock:false", "No genre listed:true"]);
-  await p.click('#tree [data-genre="rock"]');
-  assert.deepEqual(heads(), ["rock:true", "No genre listed:true"]);
-  assert.equal(p.w.localStorage.getItem("closedGenres"), "[]");
-  await p.click('#tree [data-genre="rock"]');
-  assert.equal(p.w.localStorage.getItem("closedGenres"), '["rock"]');
-  p.$("#by-genre").checked = false;
-  await p.fire("#by-genre", "change");
-  assert.equal(p.w.localStorage.getItem("byGenre"), "0");
-  p.$("#by-genre").checked = true;
-  await p.fire("#by-genre", "change");
-  assert.equal(p.w.localStorage.getItem("byGenre"), "1");
-});
-
 test("blocked storage is tolerated", async t => {
   const p = await start(t, { brokenStorage: true });
-  p.$("#by-genre").checked = true;
-  await p.fire("#by-genre", "change");
-  await p.click('#tree [data-genre="rock"]');
-  await p.click("#collapse");
-  assert.ok(p.$(".layout").classList.contains("collapsed"));
-});
-
-test("the sidebar hides on wide screens and closes on narrow ones", async t => {
-  const wide = await start(t, { storage: { sidebarHidden: "1" } });
-  assert.ok(wide.$(".layout").classList.contains("collapsed"));
-  await wide.click("main .menu-btn");
-  assert.ok(!wide.$(".layout").classList.contains("collapsed"));
-  await wide.click("#view h1");
-  await wide.click("#collapse");
-  assert.equal(wide.w.localStorage.getItem("sidebarHidden"), "1");
-
-  const narrow = await start(t, { narrow: true });
-  narrow.$("#side").classList.add("open");
-  await narrow.click("#collapse");
-  await narrow.click("main .menu-btn");
-  assert.ok(!narrow.$("#side").classList.contains("open"));
-  assert.ok(!narrow.$(".layout").classList.contains("collapsed"));
-  narrow.$("#side").classList.add("open");
-  await narrow.click(".home-btn");
-  assert.ok(!narrow.$("#side").classList.contains("open"));
+  await p.click('[data-sort="az"]');
+  assert.ok(p.$('[data-sort="az"]').classList.contains("on"));
+  await p.go("#/releases");
+  await p.click('[data-ch="2"]');
+  assert.match(p.text("#chlabel"), /CH 02/);
 });
 
 test("the graph refreshes and reports a failure", async t => {
   const p = await start(t);
   p.state.graph = { ...graph(), seeds: [] };
   await p.intervals[0]();
-  assert.match(p.text("#tree"), /No artists yet/);
+  assert.equal(p.text("#note"), "");
   p.routes["/api/graph"] = fail(500);
   await p.intervals[0]();
-  assert.match(p.text("#tree"), /Could not refresh/);
+  assert.match(p.text("#note"), /Could not refresh/);
 });
 
 test("stars add and remove favorites", async t => {
-  const p = await start(t, { hash: "#/groups" });
-  const star = () => p.$(`#tree [data-star="${SOLO}"]`);
+  const p = await start(t, { hash: `#/a/${SOLO}` });
+  const star = () => p.$(`#view [data-star="${SOLO}"]`);
   await p.click(star());
   assert.deepEqual(p.sent("/api/groups/member").at(-1).body, { id: 1, mbid: SOLO, member: true });
   assert.equal(p.sent("/api/groups/member").at(-1).headers["X-CSRF-Token"], "token");
   assert.equal(star().getAttribute("aria-pressed"), "true");
   await p.click(star());
   assert.equal(star().getAttribute("aria-pressed"), "false");
-  await p.go("#/");
   p.routes["/api/groups/member"] = fail(500, { error: "No." });
   await p.click(star());
   assert.equal(star().title, "No.");
@@ -184,8 +140,7 @@ test("an empty account is invited to add artists", async t => {
   const p = await start(t, { graph: { seeds: [], artists: {}, groups: [] } });
   assert.match(p.text("#view"), /Follow your first artist/);
   await p.go("#/groups");
-  assert.match(p.text("#view"), /No groups yet/);
-  assert.match(p.text("#view"), /Follow an artist to see genres/);
+  assert.ok(p.$("#newframe"));
 });
 
 test("search finds artists and follows them", async t => {
@@ -228,8 +183,8 @@ test("search explains empty, slow and failed results", async t => {
   assert.match(p.text("#results"), /No artists found/);
 });
 
-test("the home page shows totals and the feed, without pipeline status", async t => {
-  const p = await start(t, { routes: { "/api/events": () => [event("1")] } });
+test("the activity page shows totals and the feed, without pipeline status", async t => {
+  const p = await start(t, { hash: "#/feed", routes: { "/api/events": () => [event("1")] } });
   assert.equal(p.$("#status"), null);
   assert.equal(p.sent("/api/status").length, 0);
   assert.doesNotMatch(p.text("#view"), /Pipeline status/);
@@ -272,7 +227,7 @@ test("answers that arrive after leaving the page are ignored", async t => {
 
 test("a long feed loads more and recovers from errors", async t => {
   const page = Array.from({ length: 50 }, (_, i) => event(String(i)));
-  const p = await start(t, { routes: { "/api/events": () => page } });
+  const p = await start(t, { hash: "#/feed", routes: { "/api/events": () => page } });
   assert.equal(p.$$("#feed .ev").length, 50);
   p.routes["/api/events"] = fail(500);
   await p.click("#feed .more button");
@@ -309,7 +264,7 @@ test("an artist page shows relatives and can include them", async t => {
   await p.go(`#/a/${UNIT}`);
   assert.match(p.text("#view"), /sub-unit of Band/);
   await p.go("#/a/99999999-9999-9999-9999-999999999999");
-  assert.match(p.text("#view"), /Everything|Unknown/);
+  assert.match(p.text("#view"), /Your shelf|Unknown/);
   p.run("renderArtist('missing')");
   assert.match(p.text("#view"), /Unknown artist/);
 });
@@ -351,7 +306,7 @@ const concerts = () => [
 ];
 
 test("concerts can be filtered and sorted", async t => {
-  const p = await start(t, { hash: "#/concerts", routes: {
+  const p = await start(t, { hash: "#/concerts/all", routes: {
     "/api/upcoming": () => ({ concerts: concerts() }),
     "/api/me": () => ({ email: "e", csrf: "token", home: true, units: "mi", order: "best" }),
   } });
@@ -376,7 +331,7 @@ test("concerts can be filtered and sorted", async t => {
 });
 
 test("the home location is shared, refused and forgotten", async t => {
-  const p = await start(t, { hash: "#/concerts", routes: { "/api/upcoming": () => ({ concerts: concerts() }) } });
+  const p = await start(t, { hash: "#/concerts/all", routes: { "/api/upcoming": () => ({ concerts: concerts() }) } });
   const geo = value => Object.defineProperty(p.w.navigator, "geolocation", { value, configurable: true });
   assert.match(p.text("#place"), /Share your location/);
   geo(undefined);
@@ -402,115 +357,320 @@ test("the home location is shared, refused and forgotten", async t => {
 test("a failed account lookup is shown beside the concerts", async t => {
   const p = await start(t, { routes: { "/api/upcoming": () => ({ concerts: concerts() }) } });
   p.run("me = Promise.reject(new Error('Account unavailable.')); me.catch(() => {})");
-  await p.go("#/concerts");
+  await p.go("#/concerts/all");
   assert.equal(p.text("#place"), "Account unavailable.");
 });
 
-test("tours group shows by artist and tour", async t => {
-  const p = await start(t, { hash: "#/tours", routes: { "/api/upcoming": () => ({ concerts: concerts() }) } });
-  const summaries = p.$$(".tour summary").map(s => s.textContent.replace(/\s+/g, " ").trim());
-  assert.equal(summaries.length, 2);
-  assert.match(summaries[0], /Band: World 2 shows · .* to .* · France, United States/);
-  assert.match(summaries[1], /^1 show ·/);
+const away = (id, extra = {}, payload = {}) => event(id, { best: 0, km: 50, event_time: future(30),
+  payload: { city: "Provo", venue: "Hall", country: "US", lat: 40.2, lon: -111.6, tour: "World", price_min: 30,
+    currency: "USD", ...payload }, ...extra });
+const tourData = () => ({ releases: [], teasers: [],
+  concerts: [away("next"), away("later", { km: 5, event_time: future(60) }, { city: "Tokyo", lat: 35.7, lon: 139.7 }),
+    away("solo", { artist_id: SOLO, km: null }, { lat: null, lon: null, city: "Nowhere" })],
+  played: [away("done", { event_time: future(-5) }, { city: "Boise" })] });
+
+function leaflet(w) {
+  const drawn = { lines: [], markers: 0, fits: 0, flights: 0 };
+  const thing = () => {
+    const it = { addTo: () => it, bindPopup: () => it, openPopup: () => it, on: () => it, setView: () => it,
+      clearLayers: () => it, remove: () => it, invalidateSize: () => it, getZoom: () => 3,
+      flyTo: () => { drawn.flights++; }, fitBounds: () => { drawn.fits++; } };
+    return it;
+  };
+  w.L = { map: thing, tileLayer: thing, layerGroup: thing, latLngBounds: points => points, divIcon: o => o,
+    polyline: (points, style) => { drawn.lines.push(style); return thing(); },
+    marker: () => { drawn.markers++; return thing(); } };
+  return drawn;
+}
+
+test("tours list an artist's stops with the next and closest ones", async t => {
+  const p = await start(t, { routes: { "/api/upcoming": tourData,
+    "/api/me": () => ({ email: "e", csrf: "t", home: true, home_at: [40, -111], units: "mi", order: "date" }) } });
+  const drawn = leaflet(p.w);
+  await p.go("#/tours");
+  await p.tick();
+  assert.deepEqual(p.$$("#picks button").map(b => b.textContent.trim()), ["Band", "Cara"]);
+  assert.equal(p.text("#tourname"), "Band");
+  assert.match(p.text("#toursub"), /World · 3 dates, 2 upcoming/);
+  const stops = p.$$("#stops .stop");
+  assert.equal(stops.length, 3);
+  assert.ok(stops[0].classList.contains("past"));
+  assert.match(stops[1].textContent, /Next.*Provo/);
+  assert.match(stops[2].textContent, /Closest to you.*Tokyo/);
+  assert.match(p.text(".credit"), /Concert data by JamBase/);
+  assert.equal(drawn.lines.length, 2);
+  assert.ok(drawn.lines[0].dashArray === undefined || drawn.lines[1].dashArray === undefined);
+  await p.click(stops[2]);
+  assert.ok(p.$("#stops .stop.sel"));
+  assert.equal(drawn.flights, 1);
+  const fits = drawn.fits;
+  await p.click("#fit");
+  assert.equal(drawn.fits, fits + 1);
+  await p.click(`#picks [data-pick="${SOLO}"]`);
+  assert.ok(p.$("#loading").classList.contains("on"));
+  await p.tick();
+  assert.ok(!p.$("#loading").classList.contains("on"));
+  assert.equal(p.text("#tourname"), "Cara");
+  await p.click('#modes [data-mode="group"]');
+  await p.tick();
+  assert.equal(p.text("#tourname"), "Favorites");
+  assert.match(p.w.localStorage.getItem("stanner.tours"), /group/);
+});
+
+test("tours still list stops when the map cannot load", async t => {
+  const p = await start(t, { hash: "#/tours", routes: { "/api/upcoming": tourData } });
+  const script = p.$('script[src*="leaflet"]');
+  assert.ok(script.integrity.startsWith("sha"));
+  script.onerror();
+  await p.settle();
+  assert.match(p.text("#map"), /map could not load/i);
+  assert.equal(p.$$("#stops .stop").length, 3);
+  await p.click("#stops .stop");
 });
 
 test("upcoming pages say when there is nothing and can be retried", async t => {
   const p = await start(t, { hash: "#/tours" });
   assert.match(p.text("#ahead"), /No upcoming concerts/);
-  await p.go("#/concerts");
+  await p.go("#/concerts/all");
   assert.match(p.text("#ahead"), /No upcoming concerts/);
-  await p.go("#/releases");
-  assert.match(p.text("#ahead"), /No dated releases.*No recent teasers/);
   p.routes["/api/upcoming"] = fail(500);
-  await p.go("#/tours");
+  await p.go("#/releases");
   assert.match(p.text("#ahead"), /error 500/);
-  p.routes["/api/upcoming"] = () => ({ releases: [event("album", { type: "release", published_at: future(3) })],
-    teasers: [event("teaser", { source: "youtube", type: "announcement", published_at: future(-3) })] });
-  await p.go("#/releases");
-  assert.match(p.text("#ahead"), /Show album.*Show teaser/);
-  p.routes["/api/upcoming"] = fail(500);
-  await p.go("#/tours");
-  p.routes["/api/upcoming"] = () => ({ concerts: [] });
+  p.routes["/api/upcoming"] = () => ({ concerts: [], releases: [], teasers: [], played: [] });
   await p.click("#ahead button");
-  assert.match(p.text("#ahead"), /No upcoming concerts/);
+  assert.match(p.text("#story"), /Nothing on this channel/);
 });
 
-test("groups are created, filled, emptied and deleted", async t => {
-  const p = await start(t, { hash: "#/groups" });
+const releases = () => ({ concerts: [], played: [], releases: [
+  event("soon", { type: "release", source: "musicbrainz", title: "Soon", event_time: future(3), published_at: future(-9) }),
+  event("later", { type: "release", source: "musicbrainz", artist_id: MEMBER, title: "Later",
+    event_time: "2031-05-01T00:00:00+00:00", published_at: future(-8) })],
+  teasers: [event("teaser", { source: "youtube", type: "announcement", title: "Teaser", artist_id: SOLO,
+    event_time: null, published_at: future(-1) })] });
+
+test("phones lay out the album and TV instead of shrinking them", async t => {
+  for (const narrow of [false, true]) {
+    const p = await start(t, { narrow, hash: "#/concerts" });
+    for (const hash of ["#/concerts", "#/releases"]) {
+      await p.go(hash);
+      assert.deepEqual([p.$(".stage").classList.contains("flow"), p.$(".stage").style.width === ""], [narrow, narrow], hash);
+    }
+  }
+});
+
+test("releases play as TV channels", async t => {
+  const p = await start(t, { hash: "#/releases", routes: { "/api/upcoming": releases } });
+  assert.match(p.text("#chlabel"), /CH 01/);
+  assert.match(p.text("#chname"), /Just announced/);
+  assert.match(p.text("#story"), /Teaser/);
+  assert.match(p.text("#counter"), /Story 1 of 3/);
+  await p.click('#rundown [data-story="1"]');
+  assert.match(p.text("#counter"), /Story 2 of 3/);
+  await p.tick();
+  assert.match(p.text("#counter"), /Story 3 of 3/);
+  await p.key("ArrowUp");
+  assert.match(p.text("#chname"), /Your groups/);
+  await p.key("ArrowDown");
+  await p.key("0");
+  assert.match(p.text("#story"), /Guide.*Just announced/);
+  await p.click("#chup");
+  await p.click("#chdown");
+  await p.click('[data-ch="5"]');
+  assert.match(p.text("#chname"), /Members & solo/);
+  assert.match(p.text("#story"), /Later/);
+  assert.equal(p.w.localStorage.getItem("stanner.tv.ch"), "5");
+  await p.click("#guide");
+  await p.click('#story [data-ch="6"]');
+  assert.match(p.text("#story"), /Later/);
+  assert.match(p.text(".credit"), /MusicBrainz.*YouTube.*YouTube Terms/);
+  await p.go("#/groups");
+  await p.key("3");
+  await p.tick();
+});
+
+const shows = () => ({ releases: [], teasers: [], played: [], concerts: [
+  away("a", { km: 40, best: 1 }), away("b", { km: 900, best: 2, artist_id: SOLO }, { venue: "Big Stadium" }),
+  away("c", { km: 5, best: 0, artist_id: MEMBER, event_time: "2031-01-05T20:00:00+00:00" })] });
+
+test("concerts are a scrapbook with an index and turning pages", async t => {
+  const p = await start(t, { hash: "#/concerts", routes: { "/api/upcoming": shows } });
+  assert.deepEqual(p.$$("#contents button b").map(b => b.textContent),
+    ["Closest to home", "Your groups", "This month", "Worth the drive", "Big nights", "Coming next year"]);
+  assert.equal(p.text("#pagelabel"), "Contents · page 1");
+  assert.match(p.$(".page .polaroid").textContent, /Ann/);
+  assert.equal(p.$(".page .polaroid").getAttribute("href"), `#/concerts/artist/${MEMBER}`);
+  assert.ok(p.$(`.polaroid.stack[href="#/concerts/group/1"]`));
+  assert.match(p.text("#book"), /Concert data by JamBase/);
+  await p.click("#next");
+  await p.click("#next");
+  await p.tick();
+  assert.equal(p.text("#pagelabel"), "Pages 2–3 of 6");
+  await p.key("ArrowRight");
+  await p.tick();
+  await p.tick();
+  assert.equal(p.text("#pagelabel"), "Pages 4–5 of 6");
+  await p.key("ArrowLeft");
+  await p.tick();
+  await p.tick();
+  await p.click("#ribbon");
+  await p.tick();
+  await p.tick();
+  assert.equal(p.text("#pagelabel"), "Contents · page 1");
+  await p.click('#contents [data-goto="5"]');
+  await p.tick();
+  await p.tick();
+  assert.equal(p.text("#pagelabel"), "End of album");
+  await p.click("#prev");
+  await p.tick();
+  await p.tick();
+  assert.ok(p.$('a[href="#/concerts/all"]'));
+});
+
+test("a miles user sees no kilometers on any view", async t => {
+  const p = await start(t, { routes: { "/api/upcoming": shows,
+    "/api/me": () => ({ email: "e", csrf: "t", home: true, home_at: [40, -111], units: "mi", order: "best" }) } });
+  leaflet(p.w);
+  for (const hash of ["#/", "#/concerts", "#/concerts/all", "#/tours"]) {
+    await p.go(hash);
+    await p.tick();
+    assert.match(p.text("#view"), /\d mi/, hash);
+    assert.doesNotMatch(p.text("#view"), /\d ?km/, hash);
+  }
+});
+
+test("a concert list can start on one artist or group", async t => {
+  const p = await start(t, { hash: `#/concerts/artist/${SOLO}`, routes: { "/api/upcoming": shows } });
+  assert.equal(p.text("#view h1"), "Cara: concerts");
+  assert.equal(p.$$("#shows .ev").length, 1);
+  await p.go("#/concerts/group/1");
+  assert.equal(p.text("#view h1"), "Favorites: concerts");
+  assert.equal(p.$$("#shows .ev").length, 2);
+  await p.go("#/concerts/group/99");
+  assert.equal(p.text("#view h1"), "Upcoming concerts");
+});
+
+test("the shelf holds a spine for each followed artist", async t => {
+  const g = graph();
+  g.artists[SOLO].new_release = true;
+  const p = await start(t, { graph: g, routes: { "/api/upcoming": shows } });
+  const shelves = () => p.$$("#case .shelf").map(s => `${s.querySelector(".label").textContent}:${
+    [...s.querySelectorAll("[data-open]")].map(b => b.title).join(",")}`);
+  assert.deepEqual(shelves(), ["Favorites · 1 artist:Band", "Road · 1 artist:Cara"]);
+  assert.match(p.text("#summary"), /2 artists · 1 new release this week · 1 with shows within 160 km/);
+  assert.ok(p.$(`[data-open="${SOLO}"].face`));
+  assert.ok(p.$(`[data-open="${GROUP}"] .dot.show`));
+  assert.ok(p.$('.feedlink[href="#/g/2"]'));
+  await p.click('[data-sort="az"]');
+  assert.deepEqual(shelves(), ["B · 1 artist:Band", "C · 1 artist:Cara"]);
+  await p.click('[data-sort="activity"]');
+  assert.deepEqual(shelves(), ["New releases & nearby shows · 2 artists:Cara,Band"]);
+  await p.click('[data-sort="genre"]');
+  assert.deepEqual(shelves(), ["rock · 1 artist:Band", "No genre listed · 1 artist:Cara"]);
+  assert.equal(p.w.localStorage.getItem("stanner.sort"), "genre");
+  p.$("#faceout").checked = false;
+  await p.fire("#faceout", "change");
+  assert.equal(p.$(".face"), null);
+  await p.type("#finish", "walnut", "change");
+  assert.ok(p.$("#case").classList.contains("walnut"));
+  await p.type("#find", "rock");
+  assert.deepEqual(shelves(), ["rock · 1 artist:Band"]);
+  await p.type("#find", "zzz");
+  assert.match(p.text("#case"), /Nothing on your shelf matches/);
+});
+
+test("pulling a spine opens the artist drawer", async t => {
+  const video = event("v", { source: "youtube", type: "video", title: "Clip", published_at: future(-2) });
+  const p = await start(t, { routes: { "/api/upcoming": shows, "/api/events": () => [video] } });
+  await p.click(`[data-open="${GROUP}"]`);
+  assert.ok(p.$(`[data-open="${GROUP}"]`).closest(".slot").classList.contains("pulling"));
+  assert.equal(p.$("#drawer"), null);
+  await p.tick();
+  assert.match(p.text("#drawer h2"), /Band/);
+  assert.match(p.text("#drawer .eyebrow"), /rock · Favorites/);
+  assert.deepEqual(p.$$("#drawer [data-tab]").map(b => b.textContent), ["Feed", "Concerts", "Releases", "Videos", "Members"]);
+  assert.match(p.text("#pane"), /Clip/);
+  await p.click('#drawer [data-tab="Concerts"]');
+  assert.match(p.text("#pane"), /Hall.*Concert data by JamBase/);
+  assert.ok(p.$('#pane a[href^="/calendar.ics?"]'));
+  await p.click('#drawer [data-tab="Releases"]');
+  assert.equal(p.sent("/api/events").at(-1).body.type, "release");
+  await p.click('#drawer [data-tab="Videos"]');
+  assert.match(p.text("#pane"), /YouTube Terms of Service/);
+  assert.ok(p.$('#pane img[src*="i.ytimg.com"]'));
+  await p.click('#drawer [data-tab="Members"]');
+  assert.match(p.text("#pane"), /Ann.*Duo.*Zed/);
+  await p.click(`#drawer [data-star="${GROUP}"]`);
+  assert.deepEqual(p.sent("/api/groups/member").at(-1).body, { id: 1, mbid: GROUP, member: false });
+  await p.key("Escape");
+  assert.equal(p.$("#drawer"), null);
+  await p.click(`[data-open="${SOLO}"]`);
+  await p.tick();
+  await p.click("#scrim");
+  assert.equal(p.$("#drawer"), null);
+  await p.click(`[data-open="${SOLO}"]`);
+  await p.tick();
+  p.routes["/api/events"] = fail(500);
+  await p.click('#drawer [data-tab="Feed"]');
+  assert.match(p.text("#pane"), /error 500/);
+  await p.click("#close");
+  assert.equal(p.$("#drawer"), null);
+});
+
+test("groups hang as frames and a new one can be made", async t => {
+  const p = await start(t, { hash: "#/groups", routes: { "/api/upcoming": shows } });
+  assert.deepEqual(p.$$("#wall [data-frame] b").map(b => b.textContent), ["★ Favorites", "Road", "Empty"]);
+  assert.match(p.text('[data-frame="1"]'), /1 artist · 0 new releases · 2 upcoming shows/);
+  await p.click("#newframe");
+  await p.click("#cancel");
+  await p.click("#newframe");
   await p.type("#group-name", "Trip");
+  p.routes["/api/groups"] = () => ({ id: 3 });
   await p.fire(".new-group", "submit");
   assert.deepEqual(p.sent("/api/groups")[0].body, { name: "Trip" });
-
-  const pick = () => p.$(`#view [data-pick="${SOLO}"]`);
-  await p.click(pick());
-  assert.equal(pick().getAttribute("aria-pressed"), "true");
-  assert.equal(p.$('[data-place="2"]').hidden, true);
-  assert.equal(p.$('[data-place="3"]').textContent, "Add Cara here");
-  await p.click(pick());
-  assert.equal(p.$('[data-place="3"]').hidden, true);
-  await p.click(pick());
-  await p.click('[data-place="3"]');
-  assert.deepEqual(p.sent("/api/groups/member").at(-1).body, { id: 3, mbid: SOLO, member: true });
-
-  await p.click('[data-remove][data-group="2"]');
-  assert.deepEqual(p.sent("/api/groups/member").at(-1).body, { id: 2, mbid: SOLO, member: false });
-
-  await p.click('[data-delete="3"]');
-  assert.equal(p.text('[data-delete="3"]'), "Click again to delete");
-  assert.equal(p.sent("/api/groups/delete").length, 0);
-  await p.click('[data-delete="3"]');
-  assert.deepEqual(p.sent("/api/groups/delete")[0].body, { id: 3 });
-
+  assert.equal(p.w.location.hash, "#/groups/3");
+  await p.tick();
+  assert.equal(p.$("#picker").hidden, false);
+  await p.go("#/groups");
+  await p.click("#newframe");
   p.routes["/api/groups"] = fail(409, { error: "Name taken." });
   await p.fire(".new-group", "submit");
   assert.equal(p.text("#group-note"), "Name taken.");
 });
 
-test("genre sections open and close", async t => {
-  const p = await start(t, { hash: "#/groups" });
-  const section = p.$('[data-section="rock"]');
-  section.open = false;
-  section.ontoggle();
-  assert.equal(p.w.localStorage.getItem("closedGenres"), '["rock"]');
-  section.ontoggle();
-  section.open = true;
-  section.ontoggle();
-  assert.equal(p.w.localStorage.getItem("closedGenres"), "[]");
-});
-
-test("artists can be dragged onto a group", async t => {
-  const p = await start(t, { hash: "#/groups" });
-  const data = new Map();
-  const transfer = { setData: (k, v) => data.set(k, v), getData: k => data.get(k), get types() { return [...data.keys()]; } };
-  const drag = async (type, target) => {
-    const e = new p.w.Event(type, { bubbles: true, cancelable: true });
-    Object.defineProperty(e, "dataTransfer", { value: transfer });
-    (typeof target === "string" ? p.$(target) : target).dispatchEvent(e);
-    await p.settle();
-    return e.defaultPrevented;
-  };
-  const sent = () => p.sent("/api/groups/member").length;
-
-  assert.equal(await drag("dragover", '[data-zone="3"]'), false);
-  await drag("dragstart", "#view h1");
-  await drag("dragstart", `#view [data-pick="${SOLO}"]`);
-  assert.equal(transfer.effectAllowed, "copy");
-  assert.equal(await drag("dragover", '[data-zone="3"] h3'), true);
-  assert.ok(p.$('[data-zone="3"]').classList.contains("over"));
-  await drag("dragover", '[data-zone="2"]');
-  assert.ok(!p.$('[data-zone="3"]').classList.contains("over"));
-  assert.equal(await drag("dragover", "#view h1"), false);
-  await drag("dragover", '[data-zone="3"]');
-  await drag("dragend", '[data-zone="3"]');
-  assert.equal(p.$$(".drop.over").length, 0);
-  assert.equal(await drag("drop", "#view h1"), false);
-  await drag("drop", '[data-zone="2"]');
-  assert.equal(p.text("#group-note"), "Cara is already in Road.");
-  assert.equal(sent(), 0);
-  await drag("drop", '[data-zone="3"]');
-  assert.equal(sent(), 1);
-  p.run(`addToGroup(99, "${SOLO}"); addToGroup(3, "stranger")`);
-  assert.equal(sent(), 1);
+test("an opened frame shows its feed and manages its artists", async t => {
+  const p = await start(t, { hash: "#/groups", routes: { "/api/upcoming": shows,
+    "/api/events": () => [event("1", { type: "release", title: "Album" })] } });
+  await p.click('[data-frame="2"]');
+  assert.ok(p.$('[data-frame="2"]').classList.contains("lift"));
+  await p.tick();
+  assert.equal(p.w.location.hash, "#/groups/2");
+  await p.tick();
+  assert.equal(p.text("#modal h2"), "Road");
+  assert.match(p.text("#gfeed"), /Album/);
+  await p.click('#modal [data-gtab="video"]');
+  assert.equal(p.sent("/api/events").at(-1).body.type, "video");
+  await p.click("#addbtn");
+  assert.deepEqual(p.$$("#picker [data-add]").map(b => b.dataset.add), [GROUP]);
+  await p.type("#pickq", "zzz");
+  assert.equal(p.$$("#picker [data-add]").length, 0);
+  await p.type("#pickq", "ban");
+  await p.click("#picker [data-add]");
+  assert.deepEqual(p.sent("/api/groups/member").at(-1).body, { id: 2, mbid: GROUP, member: true });
+  await p.click(`#modal [data-remove="${SOLO}"]`);
+  assert.deepEqual(p.sent("/api/groups/member").at(-1).body, { id: 2, mbid: SOLO, member: false });
+  await p.click("#modal [data-delete]");
+  assert.equal(p.text("#modal [data-delete]"), "Click again to delete");
+  await p.click("#modal [data-delete]");
+  assert.deepEqual(p.sent("/api/groups/delete")[0].body, { id: 2 });
+  assert.equal(p.w.location.hash, "#/groups");
+  await p.go("#/groups/1");
+  await p.tick();
+  assert.equal(p.$("#modal [data-delete]"), null);
+  p.routes["/api/groups/member"] = fail(500, { error: "No." });
+  await p.click("#modal [data-remove]");
+  assert.equal(p.text("#group-note"), "No.");
+  await p.key("Escape");
+  assert.equal(p.w.location.hash, "#/groups");
 });
 
 test("group and genre feeds cover their artists", async t => {
@@ -518,7 +678,6 @@ test("group and genre feeds cover their artists", async t => {
   assert.equal(p.text("#view h1"), "Favorites");
   assert.equal(p.sent("/api/events").at(-1).body.upcoming, true);
   assert.equal(p.sent("/api/events").at(-1).body.ids.length, 4);
-  assert.ok(p.$('.home-btn[href="#/groups"]').classList.contains("active"));
   await p.click('#feed .chip[data-k=""]');
   assert.equal(p.sent("/api/events").at(-1).body.type, "");
   await p.go("#/g/3");
@@ -532,7 +691,3 @@ test("group and genre feeds cover their artists", async t => {
   }
 });
 
-test("opening a nested artist expands its ancestors", async t => {
-  const p = await start(t, { hash: `#/a/${UNIT}` });
-  assert.ok(p.$(`#tree .kids [data-id="${UNIT}"]`).classList.contains("active"));
-});
