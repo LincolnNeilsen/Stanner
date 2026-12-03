@@ -9,7 +9,7 @@ from .log import reason
 from .sources import describe, jambase, musicbrainz, setlistfm, ticketmaster, youtube
 
 log = logging.getLogger(__name__)
-REFRESH_AFTER_DAYS = 20
+REFRESH_AFTER_DAYS = youtube.REFRESH_AFTER_DAYS
 SOURCES = {m.NAME: m for m in (youtube, ticketmaster, jambase, musicbrainz, setlistfm)}
 
 
@@ -56,6 +56,7 @@ def refresh_youtube(days: int = REFRESH_AFTER_DAYS) -> bool:
     due = db.youtube_due(days)
     print(f"[youtube] {len(due)} stored videos are due for refresh")
     kept = removed = 0
+    db.expire_pictures()
     try:
         for start in range(0, len(due), 50):
             batch = due[start:start + 50]
@@ -65,6 +66,7 @@ def refresh_youtube(days: int = REFRESH_AFTER_DAYS) -> bool:
             gone = list({r["source_id"] for r in batch} - {r["source_id"] for r in found})
             removed += db.delete_events("youtube", gone) if gone else 0
             kept += len(found)
+        youtube.update_pictures(days)
     except Exception as e:
         log.error("youtube: refresh stopped after %s refreshed and %s deleted: %s", kept, removed, reason(e),
                   exc_info=True)

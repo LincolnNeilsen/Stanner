@@ -91,7 +91,7 @@ Each phase ends with a check. Don't start the next until it passes.
 - [ ] Save each artist's Ticketmaster ID and query by it; name matching mixes up artists across genres.
 - [ ] Add non-K-pop, non-country artists to test coverage.
 - [x] YouTube 30-day refresh job (`python -m stanner refresh-youtube`; needs a weekly schedule).
-- [ ] "Next ___ for artist": one query (includes the member tree), one endpoint, one UI control.
+- [x] "Next ___ for artist": next concert, next release and latest video, including the member tree, from `/api/upcoming`.
 - [x] Tours: a view grouping concerts by artist + tour name. No `tours` table yet.
 
 **Check:** each followed artist shows a next concert or "none announced".

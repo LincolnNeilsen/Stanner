@@ -88,13 +88,13 @@ The dashboard is one page (`web/static/index.html`) with these views:
 
 | View | What it shows |
 | --- | --- |
-| **Shelf** | Followed artists as jewel cases, arranged by group, A–Z, activity or genre, with dots for new releases (past 7 days) and shows within 160 km or 100 mi. Click one for its feed, concerts, releases, videos and members. **All activity** is the combined feed. |
+| **Shelf** | Followed artists as jewel cases, arranged by group, A–Z, activity or genre, with dots for new releases (past 7 days) and shows within 160 km or 100 mi. Click one for its next concert, next release and latest video (counting members and sub-units, also on the artist's full page), plus its feed, concerts, releases, videos and members. **None announced** means nothing is in the collected data. **All activity** is the combined feed. |
 | **Concerts** | A flip-through album of upcoming shows. Each photo opens that artist's or group's list; **All shows and filters** is the full list. |
 | **Tours** | An artist's or group's stops (past 60 days and upcoming) on a map. |
 | **Releases** | Upcoming releases and teasers as TV channels (arrow keys, 0–6). |
 | **Groups** | Groups as frames on a wall. Open one for its feed and to add or remove artists. |
 
-There are no artist photos or cover art; initials and striped placeholders stand in. The map uses Leaflet from unpkg and OpenStreetMap tiles, and every page loads Google Fonts; if the map can't load, the stop list still works.
+Artists with a linked YouTube channel show its profile picture, whole and linked to the channel, in the artist drawer, on the artist page and on the shelf's face-out cover. Pictures are fetched by a `youtube` run or `refresh-youtube` (1 quota unit per 50 channels); only their address is stored. Other artists, spines and map pins use initials and striped placeholders, and there is no cover art. The map uses Leaflet from unpkg and OpenStreetMap tiles, and every page loads Google Fonts; if the map can't load, the stop list still works.
 
 Every account has a **Favorites** group that can't be deleted. Click the star next to an artist (artist drawer, artist page or a group) to add or remove it.
 
@@ -121,7 +121,7 @@ YouTube's terms require stored API data to be refreshed or deleted within 30 day
 ```powershell
 docker compose run --rm app python -m stanner refresh-youtube
 ```
-It looks up every stored video older than 20 days (1 quota unit per 50 videos), updates it, and deletes those YouTube no longer returns. If it fails, nothing else is deleted; it reports how many rows are over 30 days old. It does not cover the BigQuery copy on `main`.
+It looks up every stored video older than 20 days (1 quota unit per 50 videos), updates it, and deletes those YouTube no longer returns. It also fetches missing channel pictures and refreshes those older than 20 days; any older than 30 days are hidden and removed. If it fails, nothing else is deleted; it reports how many rows are over 30 days old. It does not cover the BigQuery copy on `main`.
 
 Browse followed artists as a tree (group → sub-units → members), with per-artist releases, videos, concerts and upcoming events.
 

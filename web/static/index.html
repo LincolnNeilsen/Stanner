@@ -126,6 +126,11 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
 .face:hover { transform: rotate(-1deg) translateY(-6px); }
 .photo { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 8px, rgba(255,255,255,0) 8px 16px); display: flex; align-items: center; justify-content: center; font: 700 30px var(--display); letter-spacing: .04em; }
 .face .photo { flex: 1; width: 100%; }
+.face:has(img) { height: auto; }
+.face .photo:has(img) { flex: none; aspect-ratio: 1; }
+.photo:has(img) { position: relative; }
+.photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.portrait { width: 160px; height: 160px; margin-top: 12px; background-color: var(--line); color: var(--ink); text-decoration: none; }
 .face .cap { width: 100%; padding: 10px 12px; background: rgba(0,0,0,.45); color: #fff; display: flex; flex-direction: column; }
 .face .cap b { font: 700 18px/1.1 var(--display); text-transform: uppercase; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .face .cap span { font: 10px var(--mono); display: flex; gap: 5px; align-items: center; }
@@ -147,6 +152,11 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
 .tabs button { border: 0; border-radius: 0; font-size: 13px; font-weight: 500; color: var(--muted); padding: 10px; white-space: nowrap; }
 .tabs button.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
 #pane { flex: 1; overflow-y: auto; padding: 8px 24px 24px; }
+.whatsnext dl { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 6px 14px; margin: 14px 0 6px; font-size: 13px; }
+.whatsnext dt { font: 10px/2 var(--mono); text-transform: uppercase; color: var(--muted); }
+.whatsnext dd { margin: 0; overflow-wrap: anywhere; }
+.whatsnext .credit { margin: 0 0 8px; }
+#drawer .whatsnext { padding: 0 24px; max-height: 40vh; overflow-y: auto; border-bottom: 1px solid var(--line); }
 .row { display: grid; grid-template-columns: 78px minmax(0,1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
 .row .when { font: 10px/1.8 var(--mono); color: var(--muted); text-transform: uppercase; }
 .row .what { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -530,6 +540,11 @@ function money(p) {
   };
   return p.price_max > p.price_min ? `${show(p.price_min)} to ${show(p.price_max)}` : `from ${show(p.price_min)}`;
 }
+const picture = id => A(id).picture ? `<img src="${esc(A(id).picture)}" alt="">` : "";
+const channel = id => `https://www.youtube.com/channel/${esc(A(id).youtube_channel_id)}`;
+const pictureLink = (id, classes) => A(id).picture
+  ? `<a class="${classes}" href="${channel(id)}" target="_blank" rel="noopener" title="Picture from YouTube">${esc(initials(A(id).name))}${picture(id)}</a>`
+  : "";
 const calendar = e => `/calendar.ics?${esc(new URLSearchParams({ source: e.source, id: e.source_id, tz: TZ }))}`;
 const thumbnail = e => e.source === "youtube" ? `https://i.ytimg.com/vi/${encodeURIComponent(e.source_id)}/mqdefault.jpg` : "";
 const whenOf = e => e.type === "concert" || !e.published_at ? e.event_time : e.published_at;
@@ -616,6 +631,27 @@ const toQuery = (state, ids) => state.tab === "upcoming"
 const upcoming = async () => ({ concerts: [], releases: [], teasers: [], played: [],
   ...await api(`/api/upcoming?tz=${encodeURIComponent(TZ)}`) });
 
+async function whatsNext(host, id) {
+  host.innerHTML = `<div class="loading">Loading…</div>`;
+  try {
+    const ids = descendants(id);
+    const [data, videos] = await Promise.all([upcoming(), api("/api/events", { ids, type: "video", limit: 1 })]);
+    const first = rows => rows.filter(e => ids.includes(e.artist_id) && e.payload?.status !== "cancelled")
+      .sort((a, b) => new Date(a.event_time) - new Date(b.event_time))[0];
+    const who = e => e.artist_id !== id && A(e.artist_id) ? A(e.artist_id).name : "";
+    const row = (label, e, none, text) => `<dt>${label}</dt><dd>${e ? text(e).filter(Boolean).join(" · ") : none}</dd>`;
+    host.innerHTML = `<dl>${row("Next concert", first(data.concerts), "None announced", e => [day(e.event_time), esc(who(e)),
+        link(e.url, e.source, esc([e.payload.venue, e.payload.city].filter(Boolean).join(", ") || e.title)), dist(e.km),
+        `<a href="${calendar(e)}">+ Calendar</a>`])}
+      ${row("Next release", first(data.releases), "None announced", e => [day(e.event_time), esc(who(e)), link(e.url, e.source, esc(e.title))])}
+      ${row("Latest video", videos[0], "None yet", e => [day(whenOf(e)), esc(who(e)), link(e.url, e.source, esc(e.title))])}</dl>
+      <p class="credit">MusicBrainz · YouTube (${YT_TERMS}) · ${JAMBASE}</p>`;
+  } catch (err) {
+    host.innerHTML = "";
+    failed(host, err, () => whatsNext(host, id));
+  }
+}
+
 async function ahead(head, draw) {
   $("#view").innerHTML = `${head}<div id="ahead"><div class="loading">Loading…</div></div>`;
   const host = $("#ahead");
@@ -699,12 +735,14 @@ function renderArtist(id) {
 
   $("#view").innerHTML = `<div class="narrow">
     <a class="back" href="#/">← Your shelf</a>
+    ${a.picture ? `${pictureLink(id, "photo portrait")}<p class="credit">Picture from YouTube · ${YT_TERMS}</p>` : ""}
     <h1>${esc(a.name)} ${star(id)}</h1>
     <div class="sub">${esc(a.kind)}${a.mb_name !== a.name ? ` · ${esc(a.mb_name)}` : ""}${a.last ? ` · last activity ${day(a.last)}` : ""}</div>
     ${parents}
     <div class="links">${links}</div>
     <div id="follow" class="toolbar"></div>
     <div id="genres"></div>
+    <div class="whatsnext"></div>
     ${subunits.length ? `<h2>Sub-units</h2><div class="chips">${sorted(subunits)}</div>` : ""}
     ${members.length ? `<h2>Members</h2><div class="chips">${sorted(members)}</div>` : ""}
     <div class="tiles" id="tiles"></div>
@@ -712,6 +750,7 @@ function renderArtist(id) {
 
   followButton($("#follow"), id, G.seeds.includes(id), () => { A(id) ? renderArtist(id) : location.hash = "#/"; });
   if (G.seeds.includes(id)) genreEditor($("#genres"), id);
+  whatsNext($(".whatsnext"), id);
 
   let bar;
   function draw() {
@@ -766,7 +805,8 @@ function renderShelf() {
       <label class="toggle"><input type="checkbox" id="faceout"> Face a cover out</label>
       <label class="toggle">Shelf <select id="finish">${["white", "oak", "walnut"].map(f => `<option${f === finish ? " selected" : ""}>${f}</option>`).join("")}</select></label>
       <a href="#/feed">All activity →</a></div>
-    <div id="case"></div><div class="plinth"></div>`;
+    <div id="case"></div><div class="plinth"></div>
+    ${G.seeds.some(id => A(id).picture) ? `<p class="credit">Pictures from YouTube · ${YT_TERMS}</p>` : ""}`;
   $("#faceout").checked = store.get("stanner.faceout") !== "0";
 
   const near = id => { const ids = family([id]); return shows.some(e => ids.has(e.artist_id) && nearby(e)); };
@@ -799,7 +839,7 @@ function renderShelf() {
       <span class="name">${esc(A(id).name)}</span><span class="count">${String(releases).padStart(2, "0")}</span></button></div>`;
   };
   const face = id => `<div class="slot${selected === id ? " sel" : ""}"><button type="button" class="face" data-open="${id}" title="${esc(A(id).name)}" style="${paint(id)}">
-    <span class="photo">${esc(initials(A(id).name))}</span><span class="cap"><b>${esc(A(id).name)}</b><span>${marks(id)} ${isNew(id) ? "New release this week" : near(id) ? "Live nearby soon" : ""}</span></span></button></div>`;
+    <span class="photo">${esc(initials(A(id).name))}${picture(id)}</span><span class="cap"><b>${esc(A(id).name)}</b><span>${marks(id)} ${isNew(id) ? "New release this week" : near(id) ? "Live nearby soon" : ""}</span></span></button></div>`;
 
   function draw() {
     if (!$("#case")) return;
@@ -860,10 +900,11 @@ function openDrawer(id, shows, closed) {
   leaving = closed;
   const a = A(id), groups = G.groups.filter(g => g.members.includes(id)).map(g => g.name);
   $("#over").innerHTML = `<div id="scrim"></div><aside id="drawer" role="dialog" aria-label="${esc(a.name)}">
-    <div class="dhead" style="${paint(id)}"><div class="photo">${esc(initials(a.name))}</div><div class="info">
+    <div class="dhead" style="${paint(id)}">${pictureLink(id, "photo") || `<div class="photo">${esc(initials(a.name))}</div>`}<div class="info">
       <span class="eyebrow">${esc([genreOf(id), groups[0]].filter(Boolean).join(" · "))}</span><h2>${esc(a.name)}</h2>
       <div class="actions"><span id="dfollow"></span>${star(id, true)}<a href="#/a/${id}">Full artist page</a></div></div>
       <button type="button" id="close" aria-label="Close">×</button></div>
+    <div class="whatsnext"></div>
     <div class="tabs">${["Feed", "Concerts", "Releases", "Videos", "Members"].map(t => `<button type="button" data-tab="${t}">${t}</button>`).join("")}</div>
     <div id="pane"></div></aside>`;
   followButton($("#dfollow"), id, true, () => { closeOver(); route(); });
@@ -908,6 +949,7 @@ function openDrawer(id, shows, closed) {
   }
   $$("#drawer [data-tab]").forEach(b => b.onclick = () => show(b.dataset.tab));
   keys = e => { if (e.key === "Escape") closeOver(); };
+  whatsNext($("#drawer .whatsnext"), id);
   show("Feed");
   $("#close").focus();
 }

@@ -81,8 +81,29 @@ def insert_events(rows) -> int:
     return new
 
 
+def pictures_due(days: int) -> list[str]:
+    return [r["id"] for r in query("""SELECT DISTINCT a.youtube_channel_id AS id
+                    FROM artists a LEFT JOIN channel_pictures p ON p.channel_id = a.youtube_channel_id
+                    WHERE a.youtube_channel_id IS NOT NULL AND (p.fetched_at IS NULL OR p.fetched_at < %(cutoff)s)
+                    ORDER BY 1""", {"cutoff": now() - timedelta(days=days)})]
+
+
+def store_pictures(found: dict[str, str | None]):
+    with connect() as c, c.cursor() as cur:
+        cur.executemany("""INSERT INTO channel_pictures (channel_id, url, fetched_at) VALUES (%s, %s, %s)
+                           ON CONFLICT (channel_id) DO UPDATE SET url = EXCLUDED.url, fetched_at = EXCLUDED.fetched_at""",
+                        [(channel, url, now()) for channel, url in found.items()])
+
+
+def expire_pictures():
+    with connect() as c:
+        c.execute("DELETE FROM channel_pictures WHERE fetched_at < %s", [now() - timedelta(days=30)])
+
+
 def purge(sources: list[str]) -> int:
     with connect() as c:
+        if "youtube" in sources:
+            c.execute("DELETE FROM channel_pictures")
         return c.execute("DELETE FROM events WHERE source = ANY(%s)", [list(sources)]).rowcount
 
 

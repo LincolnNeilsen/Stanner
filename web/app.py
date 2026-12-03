@@ -63,7 +63,9 @@ def build_graph():
     arts = {
         a["id"]: {**a, "children": [], "parents": [], "counts": {}, "total": 0, "last": None,
                   "new_release": False}
-        for a in run("SELECT id, name, mb_name, kind, youtube_channel_id, genres FROM artists")
+        for a in run("""SELECT a.id, a.name, a.mb_name, a.kind, a.youtube_channel_id, a.genres, p.url AS picture
+                        FROM artists a LEFT JOIN channel_pictures p
+                          ON p.channel_id = a.youtube_channel_id AND p.fetched_at > now() - interval '30 days'""")
     }
     seen = set()
     for l in run("SELECT parent_id, child_id, relation, ended FROM artist_links"):
@@ -108,7 +110,7 @@ def my_graph() -> dict:
             continue
         mine[aid] = arts.get(aid) or {
             "id": aid, "name": names[aid]["name"], "mb_name": names[aid]["name"], "kind": names[aid]["kind"],
-            "youtube_channel_id": None, "genres": None, "children": [], "parents": [], "counts": {}, "total": 0,
+            "youtube_channel_id": None, "picture": None, "genres": None, "children": [], "parents": [], "counts": {}, "total": 0,
             "last": None, "new_release": False}
         queue += [c["id"] for c in mine[aid]["children"]]
     found = {i: {**a, "parents": [p for p in a["parents"] if p["id"] in mine]} for i, a in mine.items()}

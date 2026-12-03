@@ -123,6 +123,12 @@ CREATE TABLE IF NOT EXISTS api_calls (
 );
 CREATE INDEX IF NOT EXISTS api_calls_source_when ON api_calls (source, called_at);
 
+CREATE TABLE IF NOT EXISTS channel_pictures (
+  channel_id text PRIMARY KEY,
+  url text,
+  fetched_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE OR REPLACE VIEW followed_artists AS
 WITH RECURSIVE tree AS (
   SELECT mbid AS id, NULL::text AS parent_id, mbid AS root_id, 0 AS depth

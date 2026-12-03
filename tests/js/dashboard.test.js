@@ -616,6 +616,55 @@ test("pulling a spine opens the artist drawer", async t => {
   assert.equal(p.$("#drawer"), null);
 });
 
+test("an artist shows what's next, counting members and sub-units", async t => {
+  const upcoming = () => ({ teasers: [], played: [], concerts: [
+    away("far", { event_time: future(40) }, { city: "Tokyo" }),
+    away("off", { event_time: future(2) }, { city: "Nowhere", status: "cancelled" }),
+    away("soon", { artist_id: MEMBER, event_time: future(9) })],
+    releases: [event("album", { source: "musicbrainz", type: "announcement", title: "New Album", event_time: future(20) })] });
+  const video = event("v", { source: "youtube", type: "video", title: "Clip", published_at: future(-2) });
+  const p = await start(t, { hash: `#/a/${GROUP}`, routes: { "/api/upcoming": upcoming,
+    "/api/events": body => body.type === "video" ? [video] : [] } });
+  assert.match(p.text(".whatsnext"), /Next concert.*Ann.*Hall, Provo.*Next release.*New Album.*Latest video.*Clip/);
+  assert.doesNotMatch(p.text(".whatsnext"), /Tokyo|Nowhere/);
+  assert.match(p.text(".whatsnext"), /Concert data by JamBase/);
+  assert.match(p.text(".whatsnext"), /YouTube Terms/);
+  assert.ok(p.$('.whatsnext a[href^="/calendar.ics?"]'));
+  assert.deepEqual(p.sent("/api/events").find(c => c.body.type === "video").body,
+    { ids: [GROUP, MEMBER, UNIT, FORMER], type: "video", limit: 1 });
+  await p.go("#/");
+  await p.click(`[data-open="${GROUP}"]`);
+  await p.tick();
+  assert.match(p.text("#drawer .whatsnext"), /Next concert.*Hall, Provo/);
+});
+
+test("what's next says when nothing is announced and can be retried", async t => {
+  const p = await start(t, { hash: `#/a/${SOLO}`, routes: { "/api/upcoming": fail(500) } });
+  assert.match(p.text(".whatsnext"), /error 500/);
+  p.routes["/api/upcoming"] = () => ({});
+  await p.click(".whatsnext button");
+  assert.match(p.text(".whatsnext"), /Next concert ?None announced ?Next release ?None announced ?Latest video ?None yet/);
+});
+
+test("YouTube channel pictures show whole, linked and credited", async t => {
+  const g = graph();
+  Object.assign(g.artists[GROUP], { picture: "https://yt3.ggpht.com/band", new_release: true });
+  const p = await start(t, { graph: g });
+  const src = selector => p.$(`${selector} img`)?.getAttribute("src");
+  assert.equal(src(`[data-open="${GROUP}"].face`), "https://yt3.ggpht.com/band");
+  assert.equal(src(`[data-open="${SOLO}"].face`), undefined);
+  assert.equal(p.$$("#case img").length, 1);
+  assert.match(p.text("#view"), /Pictures from YouTube/);
+  await p.click(`[data-open="${GROUP}"]`);
+  await p.tick();
+  assert.equal(src('#drawer .dhead a[href="https://www.youtube.com/channel/UCx"]'), "https://yt3.ggpht.com/band");
+  await p.go(`#/a/${GROUP}`);
+  assert.equal(src('#view a[href="https://www.youtube.com/channel/UCx"]'), "https://yt3.ggpht.com/band");
+  assert.match(p.text("#view"), /Picture from YouTube/);
+  await p.go(`#/a/${SOLO}`);
+  assert.equal(p.$("#view img"), null);
+});
+
 test("groups hang as frames and a new one can be made", async t => {
   const p = await start(t, { hash: "#/groups", routes: { "/api/upcoming": shows } });
   assert.deepEqual(p.$$("#wall [data-frame] b").map(b => b.textContent), ["★ Favorites", "Road", "Empty"]);

@@ -634,6 +634,50 @@ class Database(TestDatabase):
         self.assertIn("views", rows["recent"]["payload"])
         self.assertEqual(db.youtube_due(20), [])
 
+    def test_youtube_channel_pictures_are_stored_shown_and_expired(self):
+        register(client := web.app.test_client(), "pics@example.com")
+        add_follow(GROUP, email="pics@example.com")
+        db.query("UPDATE artists SET youtube_channel_id = 'UCpic' RETURNING id")
+        db.query("""INSERT INTO artists (id, name, youtube_channel_id) VALUES ('other', 'Other', 'UCnone')
+                    RETURNING id""")
+        reply = mock.Mock(json=lambda: {"items": [{"id": "UCpic", "snippet": {"thumbnails": {
+            "default": {"url": "https://yt3.ggpht.com/small"}, "medium": {"url": "https://yt3.ggpht.com/medium"}}}}]})
+
+        def shown():
+            web._cache.clear()
+            return graph_of(client)["artists"][GROUP]["picture"]
+
+        def age(days):
+            db.query("UPDATE channel_pictures SET fetched_at = %(t)s RETURNING channel_id",
+                     {"t": db.now() - timedelta(days=days)})
+
+        self.assertIsNone(shown())
+        with mock.patch.object(config, "YOUTUBE_API_KEY", "test-key"):
+            with mock.patch.object(youtube, "get", return_value=reply) as get:
+                self.assertTrue(pipeline.refresh_youtube())
+                self.assertTrue(pipeline.refresh_youtube())
+            self.assertEqual(get.call_count, 1)
+            self.assertEqual(get.call_args.kwargs["params"]["id"], "UCnone,UCpic")
+            self.assertEqual(shown(), "https://yt3.ggpht.com/medium")
+            age(25)
+            with mock.patch.object(youtube, "get", side_effect=RuntimeError("quota")):
+                self.assertFalse(pipeline.refresh_youtube())
+            self.assertEqual(shown(), "https://yt3.ggpht.com/medium")
+            age(31)
+            self.assertIsNone(shown())
+            with mock.patch.object(youtube, "get", side_effect=RuntimeError("quota")):
+                self.assertFalse(pipeline.refresh_youtube())
+            self.assertEqual(db.query("SELECT * FROM channel_pictures"), [])
+            with mock.patch.object(youtube, "get", return_value=reply):
+                youtube.settle()
+            self.assertEqual(shown(), "https://yt3.ggpht.com/medium")
+            age(25)
+            with mock.patch.object(youtube, "get", side_effect=RuntimeError("quota")),                     self.assertLogs("stanner", "WARNING"):
+                youtube.settle()
+            self.assertIn("channel pictures", youtube.warnings.pop())
+        db.purge(["youtube"])
+        self.assertIsNone(shown())
+
     def test_web_failures_are_logged_with_the_reason(self):
         client = web.app.test_client()
         register(client, "logs@example.com")

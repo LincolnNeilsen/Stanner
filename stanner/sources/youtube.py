@@ -4,9 +4,11 @@ from datetime import datetime
 from .. import config
 from ..classify import classify_video
 from ..http import RateLimiter, get
-from . import each, event
+from ..log import reason
+from . import describe, each, event
 
 NAME = "youtube"
+REFRESH_AFTER_DAYS = 20
 API = "https://www.googleapis.com/youtube/v3"
 _limit = RateLimiter(0.5)
 warnings: list[str] = []
@@ -83,6 +85,30 @@ def refresh(stored: list[dict]) -> list[dict]:
             headers=_auth(), limiter=_limit).json()
     return [_event(i["id"], i["snippet"]["title"], known[i["id"]]["published_at"], known[i["id"]]["artist_id"],
                    known[i["id"]]["channel_id"]) for i in d["items"]]
+
+
+def update_pictures(days: int = REFRESH_AFTER_DAYS):
+    from .. import db
+
+    db.expire_pictures()
+    due = db.pictures_due(days)
+    for start in range(0, len(due), 50):
+        batch = due[start:start + 50]
+        if not config.YOUTUBE_API_KEY:
+            raise RuntimeError("YOUTUBE_API_KEY is not set")
+        d = get(f"{API}/channels", params={"part": "snippet", "id": ",".join(batch), "maxResults": 50},
+                headers=_auth(), limiter=_limit).json()
+        found = {i["id"]: i["snippet"].get("thumbnails", {}) for i in d.get("items", [])}
+        db.store_pictures({c: (found.get(c, {}).get("medium") or found.get(c, {}).get("default") or {}).get("url")
+                           for c in batch})
+
+
+def settle():
+    try:
+        update_pictures()
+    except Exception as e:
+        log.warning("youtube: channel pictures not updated: %s", reason(e), exc_info=True)
+        warnings.append(f"channel pictures not updated; {describe(e)}")
 
 
 def seed_fetch(channel_id: str) -> list[dict]:
