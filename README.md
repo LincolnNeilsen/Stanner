@@ -13,7 +13,8 @@ This is the starting point for CS452.
 | 12/02/2026 | Testing: added Python and dashboard test suites with 80% coverage thresholds. | 1.0 |
 | 12/02/2026 | UI/UX design. | 3.0 |
 | 12/03/2026 | UI implementation and fixing: new front-end design, live landing page demos, miles wording and tab titles. | 4.0 |
-| **Total** | | **19.0** |
+| 12/03/2026 | Data scraping and other research: ran the data ingest, researched artist images and sources for upcoming releases. | 5.0 |
+| **Total** | | **24.0** |
 
 
 Artist tracker data pipeline (CS 452). Ingests MusicBrainz, YouTube, and concert data into Postgres.
