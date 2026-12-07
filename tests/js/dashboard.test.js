@@ -665,6 +665,58 @@ test("YouTube channel pictures show whole, linked and credited", async t => {
   assert.equal(p.$("#view img"), null);
 });
 
+test("MusicBrainz releases show their cover art, and a missing cover leaves the placeholder", async t => {
+  const release = event("rg-1", { source: "musicbrainz", type: "release", published_at: future(-1), event_time: future(-1),
+    payload: { kinds: ["Album"] } });
+  const cover = "https://coverartarchive.org/release-group/rg-1/front-250";
+  const p = await start(t, { routes: { "/api/events": () => [release],
+    "/api/upcoming": () => ({ releases: [release] }) } });
+  p.w.e = release;
+  assert.ok(p.run("eventHtml(e)").includes(cover));
+  assert.ok(!p.run("eventHtml({ ...e, type: 'concert' })").includes("coverartarchive"));
+  await p.click(`[data-open="${GROUP}"]`);
+  await p.tick();
+  await p.click('#drawer [data-tab="Releases"]');
+  const shown = p.$("#drawer .cover .blank img");
+  assert.equal(shown.getAttribute("src"), cover);
+  assert.match(p.text("#pane .credit"), /Cover Art Archive/);
+  shown.dispatchEvent(new p.w.Event("error"));
+  assert.equal(p.$("#drawer .cover img"), null);
+  assert.match(p.text("#drawer .cover .blank"), /cover art/);
+  await p.go("#/releases");
+  assert.equal(p.$("#story .pic img").getAttribute("src"), cover);
+  assert.match(p.text("#view .credit"), /Cover Art Archive/);
+});
+
+test("a member without a photo shows the artist's, with credit", async t => {
+  const g = graph();
+  const photo = name => ({ url: `https://upload.wikimedia.org/${name}.jpg`, page: `https://commons.wikimedia.org/${name}`,
+    author: `${name} author`, license: "CC BY 4.0", license_url: "https://creativecommons.org/licenses/by/4.0" });
+  Object.assign(g.artists[GROUP], { picture: "https://yt3.ggpht.com/band" });
+  g.artists[MEMBER].photo = photo("ann");
+  g.artists[SOLO].photo = photo("cara");
+  g.artists[SOLO].new_release = true;
+  const p = await start(t, { graph: g });
+  assert.equal(p.$(`[data-open="${SOLO}"].face img`).getAttribute("src"), photo("cara").url);
+  assert.match(p.text("#photocredit"), /Cara.*cara author.*CC BY 4\.0.*Wikimedia Commons/);
+  await p.click(`[data-open="${GROUP}"]`);
+  await p.tick();
+  await p.click('#drawer [data-tab="Members"]');
+  const rows = p.$$("#pane .member");
+  const row = name => rows.find(r => r.textContent.includes(name));
+  assert.equal(row("Ann").querySelector("img").getAttribute("src"), photo("ann").url);
+  assert.ok(row("Ann").querySelector('a[href="https://commons.wikimedia.org/ann"]'));
+  assert.match(row("Ann").textContent, /ann author/);
+  assert.equal(row("Zed").querySelector("img").getAttribute("src"), "https://yt3.ggpht.com/band");
+  assert.match(row("Zed").textContent, /Shown: Band.*Picture from YouTube/);
+  await p.go(`#/a/${FORMER}`);
+  assert.equal(p.$("#view .portrait img").getAttribute("src"), "https://yt3.ggpht.com/band");
+  assert.match(p.text("#view"), /Shown: Band/);
+  await p.go(`#/a/${MEMBER}`);
+  assert.equal(p.$("#view .portrait img").getAttribute("src"), photo("ann").url);
+  assert.match(p.text("#view"), /Photo: ann author/);
+});
+
 test("groups hang as frames and a new one can be made", async t => {
   const p = await start(t, { hash: "#/groups", routes: { "/api/upcoming": shows } });
   assert.deepEqual(p.$$("#wall [data-frame] b").map(b => b.textContent), ["★ Favorites", "Road", "Empty"]);

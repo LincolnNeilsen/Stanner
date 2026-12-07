@@ -38,11 +38,17 @@ Needs Docker Desktop and a `.env` file (copy `.env.example` and fill in the API 
 ```powershell
 docker compose up -d --build                                  # Postgres + viewer on http://127.0.0.1:5000
 docker compose run --rm app python -m stanner setup           # tables and views (the web app also does this on start)
-docker compose run --rm app python -m stanner run musicbrainz # ingest by hand (sources: musicbrainz setlistfm youtube ticketmaster jambase)
+docker compose run --rm app python -m stanner run musicbrainz # ingest by hand (sources: musicbrainz setlistfm youtube ticketmaster jambase wikimedia)
 docker compose run --rm app python -m unittest discover tests
 docker compose down                                           # add -v to also erase the database
 ```
 Nothing schedules ingest locally; run it when you want fresh data.
+
+## Cover art
+Release cover art is shown straight from the [Cover Art Archive](https://coverartarchive.org) by the MusicBrainz release group ID; nothing is downloaded or stored. A release with no cover shows a placeholder or no image. The images belong to their copyright owners, so check this again before going commercial.
+
+## Artist photos
+`python -m stanner run wikimedia` looks each stored artist up on [Wikidata](https://www.wikidata.org) by MusicBrainz ID and saves the photo's address, author, license and file page from [Wikimedia Commons](https://commons.wikimedia.org). No image files are stored. Each artist is looked up again after 30 days. A picture shows in this order: the artist's YouTube channel picture, their Commons photo, then the picture of the group they belong to, then initials. Every Commons photo needs its credit shown.
 
 ## When ingest fails
 One failing artist or source does not stop the rest. Each source run ends as:

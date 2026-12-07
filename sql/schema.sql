@@ -129,6 +129,16 @@ CREATE TABLE IF NOT EXISTS channel_pictures (
   fetched_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS commons_photos (
+  artist_id text PRIMARY KEY,
+  url text,
+  page text,
+  author text,
+  license text,
+  license_url text,
+  fetched_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE OR REPLACE VIEW followed_artists AS
 WITH RECURSIVE tree AS (
   SELECT mbid AS id, NULL::text AS parent_id, mbid AS root_id, 0 AS depth

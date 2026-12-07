@@ -11,7 +11,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from stanner import config, db
-from stanner.sources import jambase, musicbrainz, setlistfm, ticketmaster, youtube
+from stanner.sources import jambase, musicbrainz, setlistfm, ticketmaster, wikimedia, youtube
 
 CHANNEL = "UC" + "a" * 22
 
@@ -31,6 +31,35 @@ def patched(case, target, name, value):
     p = mock.patch.object(target, name, value)
     p.start()
     case.addCleanup(p.stop)
+
+
+class Wikimedia(unittest.TestCase):
+    def test_photos_are_found_by_musicbrainz_id_with_their_credit(self):
+        file = "http://commons.wikimedia.org/wiki/Special:FilePath/"
+        bindings = [{"mbid": {"value": "ann"}, "image": {"value": file + "Ann%20Live.jpg"}},
+                    {"mbid": {"value": "bad"}, "image": {"value": file + "Unlicensed.jpg"}}]
+        pages = [{"title": "File:Ann Live.jpg", "imageinfo": [{
+            "thumburl": "https://upload.wikimedia.org/ann.jpg", "descriptionurl": "https://commons.wikimedia.org/ann",
+            "extmetadata": {"Artist": {"value": '<a href="//x">Pat &amp; Co</a> '},
+                            "LicenseShortName": {"value": "CC BY 4.0"},
+                            "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0"}}}]},
+                 {"title": "File:Unlicensed.jpg", "imageinfo": [{"thumburl": "u", "descriptionurl": "p",
+                                                                 "extmetadata": {}}]}]
+        replies = [reply({"results": {"bindings": bindings}}), reply({"query": {"pages": pages}})]
+        patched(self, wikimedia.db, "photos_due", mock.Mock(return_value=["ann", "bad", "none"]))
+        patched(self, wikimedia.db, "store_photos", store := mock.Mock())
+        patched(self, wikimedia._limit, "wait", mock.Mock())
+        patched(self, sys, "stdout", mock.Mock())
+        with mock.patch.object(wikimedia, "get", side_effect=replies) as get:
+            self.assertEqual(wikimedia.fetch([], None), [])
+            get.assert_not_called()
+            wikimedia.settle()
+        self.assertIn('"ann" "bad" "none"', get.call_args_list[0].kwargs["params"]["query"])
+        self.assertEqual(get.call_args_list[1].kwargs["params"]["titles"], "File:Ann Live.jpg|File:Unlicensed.jpg")
+        self.assertEqual(store.call_args.args[0], {"bad": None, "none": None, "ann": {
+            "url": "https://upload.wikimedia.org/ann.jpg", "page": "https://commons.wikimedia.org/ann",
+            "author": "Pat & Co", "license": "CC BY 4.0",
+            "license_url": "https://creativecommons.org/licenses/by/4.0"}})
 
 
 class MusicBrainz(unittest.TestCase):

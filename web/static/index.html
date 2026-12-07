@@ -78,6 +78,7 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
 .ev .date { color: var(--muted); font: 10px/1.8 var(--mono); text-transform: uppercase; }
 .ev .body { display: flex; gap: 12px; min-width: 0; }
 .ev img { width: 120px; height: 68px; object-fit: cover; flex: none; }
+.ev img[src*="coverartarchive"] { width: 68px; }
 .ev .t { font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
 .ev .meta { color: var(--muted); font-size: 12px; margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .pill { font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .06em; }
@@ -168,11 +169,15 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
 .covers { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px,1fr)); gap: 16px; padding-top: 16px; }
 .cover { display: flex; flex-direction: column; gap: 6px; }
 .blank { background: repeating-linear-gradient(135deg, #e4dfd7 0 6px, #ede9e3 6px 12px); display: flex; align-items: center; justify-content: center; font: 9px var(--mono); color: var(--muted); }
-.cover .blank { aspect-ratio: 1; }
+.cover .blank { aspect-ratio: 1; position: relative; }
+.cover .blank img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--paper); }
 .video { display: grid; grid-template-columns: 150px minmax(0,1fr); gap: 14px; padding: 14px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
 .video img, .video .blank { width: 150px; aspect-ratio: 16/9; object-fit: cover; }
 .member { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
 .member .blank { width: 36px; height: 36px; border-radius: 50%; }
+.member .mini { flex: none; width: 48px; height: 48px; border-radius: 4px; font-size: 13px; overflow: hidden; background-color: #ebe5da; color: #6d675f; }
+.dcredit { display: block; font-size: 10px; margin-top: 6px; overflow-wrap: anywhere; }
+.dcredit a { color: inherit; }
 .member div:nth-child(2) { flex: 1; display: flex; flex-direction: column; }
 .stage { margin: 0 auto; position: relative; }
 .stage > .scaled { position: absolute; left: 0; top: 0; transform-origin: top left; }
@@ -285,6 +290,7 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
 #story { position: relative; display: flex; flex-direction: column; background: #2a3040; min-height: 0; overflow: hidden; }
 #story .pic { flex: 1; min-height: 0; position: relative; background: repeating-linear-gradient(135deg, #2a3040 0 8px, #323949 8px 16px); display: flex; align-items: center; justify-content: center; font: 10px var(--mono); color: #9aa1ae; }
 #story .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#story .pic img[src*="coverartarchive"] { object-fit: contain; background: #1f2430; }
 .kicker { background: var(--red); color: #fff; font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; position: absolute; left: 14px; bottom: 0; }
 .lower { background: rgba(10,12,18,.92); border-top: 2px solid var(--red); padding: 12px 14px; }
 .lower h2 { margin: 0 0 4px; font: 800 30px/1 var(--display); text-transform: uppercase; text-wrap: balance; }
@@ -356,6 +362,7 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
   .toolbar input[type=search] { width: 100%; }
   .ev { grid-template-columns: 1fr; gap: 4px; }
   .ev img { width: 96px; height: 54px; }
+  .ev img[src*="coverartarchive"] { width: 54px; }
   .video { grid-template-columns: 96px minmax(0,1fr); }
   .video img, .video .blank { width: 96px; }
 }
@@ -540,13 +547,39 @@ function money(p) {
   };
   return p.price_max > p.price_min ? `${show(p.price_min)} to ${show(p.price_max)}` : `from ${show(p.price_min)}`;
 }
-const picture = id => A(id).picture ? `<img src="${esc(A(id).picture)}" alt="">` : "";
 const channel = id => `https://www.youtube.com/channel/${esc(A(id).youtube_channel_id)}`;
-const pictureLink = (id, classes) => A(id).picture
-  ? `<a class="${classes}" href="${channel(id)}" target="_blank" rel="noopener" title="Picture from YouTube">${esc(initials(A(id).name))}${picture(id)}</a>`
-  : "";
+function portrait(id, from, seen = new Set()) {
+  const a = A(id);
+  if (!a || seen.has(id)) return null;
+  seen.add(id);
+  if (a.picture) return { id, src: a.picture, href: channel(id), source: "YouTube" };
+  if (a.photo) return { id, src: a.photo.url, href: esc(a.photo.page), source: "Wikimedia Commons", photo: a.photo };
+  for (const next of [from, ...a.parents.map(p => p.id)]) {
+    const found = next && portrait(next, null, seen);
+    if (found) return found;
+  }
+  return null;
+}
+const picture = id => { const p = portrait(id); return p ? `<img src="${esc(p.src)}" alt="">` : ""; };
+function pictureLink(id, classes, from) {
+  const p = portrait(id, from);
+  return p ? `<a class="${classes}" href="${p.href}" target="_blank" rel="noopener" title="${p.id === id ? "Picture" : `Picture of ${esc(A(p.id).name)}`} from ${p.source}">${esc(initials(A(id).name))}<img src="${esc(p.src)}" alt=""></a>` : "";
+}
+function credit(id, from) {
+  const p = portrait(id, from);
+  if (!p) return "";
+  const whose = p.id === id ? "" : `Shown: ${esc(A(p.id).name)} · `;
+  if (!p.photo) return `${whose}Picture from YouTube · ${YT_TERMS}`;
+  const license = p.photo.license_url ? link(p.photo.license_url, "", esc(p.photo.license)) : esc(p.photo.license);
+  return `${whose}Photo: ${esc(p.photo.author || "unknown author")} · ${license} · ${link(p.photo.page, "", "Wikimedia Commons")}`;
+}
 const calendar = e => `/calendar.ics?${esc(new URLSearchParams({ source: e.source, id: e.source_id, tz: TZ }))}`;
-const thumbnail = e => e.source === "youtube" ? `https://i.ytimg.com/vi/${encodeURIComponent(e.source_id)}/mqdefault.jpg` : "";
+const thumbnail = e => e.source === "youtube" ? `https://i.ytimg.com/vi/${encodeURIComponent(e.source_id)}/mqdefault.jpg`
+  : e.source === "musicbrainz" && ["release", "announcement"].includes(e.type)
+    ? `https://coverartarchive.org/release-group/${encodeURIComponent(e.source_id)}/front-250` : "";
+document.addEventListener("error", e => {
+  if (e.target.matches?.('img[src^="https://coverartarchive.org/"]')) e.target.remove();
+}, true);
 const whenOf = e => e.type === "concert" || !e.published_at ? e.event_time : e.published_at;
 
 function eventHtml(e, showArtist) {
@@ -735,7 +768,7 @@ function renderArtist(id) {
 
   $("#view").innerHTML = `<div class="narrow">
     <a class="back" href="#/">← Your shelf</a>
-    ${a.picture ? `${pictureLink(id, "photo portrait")}<p class="credit">Picture from YouTube · ${YT_TERMS}</p>` : ""}
+    ${portrait(id) ? `${pictureLink(id, "photo portrait")}<p class="credit">${credit(id)}</p>` : ""}
     <h1>${esc(a.name)} ${star(id)}</h1>
     <div class="sub">${esc(a.kind)}${a.mb_name !== a.name ? ` · ${esc(a.mb_name)}` : ""}${a.last ? ` · last activity ${day(a.last)}` : ""}</div>
     ${parents}
@@ -806,7 +839,7 @@ function renderShelf() {
       <label class="toggle">Shelf <select id="finish">${["white", "oak", "walnut"].map(f => `<option${f === finish ? " selected" : ""}>${f}</option>`).join("")}</select></label>
       <a href="#/feed">All activity →</a></div>
     <div id="case"></div><div class="plinth"></div>
-    ${G.seeds.some(id => A(id).picture) ? `<p class="credit">Pictures from YouTube · ${YT_TERMS}</p>` : ""}`;
+    ${G.seeds.some(id => portrait(id)?.source === "YouTube") ? `<p class="credit">Pictures from YouTube · ${YT_TERMS}</p>` : ""}<p class="credit" id="photocredit"></p>`;
   $("#faceout").checked = store.get("stanner.faceout") !== "0";
 
   const near = id => { const ids = family([id]); return shows.some(e => ids.has(e.artist_id) && nearby(e)); };
@@ -850,12 +883,15 @@ function renderShelf() {
         : shows.some(nearby) ? ` · ${fmt(G.seeds.filter(near).length)} with shows within ${UNITS === "mi" ? "100 mi" : "160 km"}` : "");
     $$("[data-sort]").forEach(b => b.classList.toggle("on", b.dataset.sort === sort));
     $("#case").className = $("#finish").value;
+    const fronts = new Set();
     $("#case").innerHTML = shelvesFor(ids).filter(s => s.list.length).map(s => {
       const front = $("#faceout").checked ? s.list.find(isNew) || s.list.find(near) : null;
+      if (front && portrait(front)?.photo) fronts.add(front);
       return `<div class="shelf"><div class="books">${front ? face(front) : ""}${s.list.filter(id => id !== front).map(spine).join("")}
         <a class="slot addslot" href="#/add" title="Add artists" aria-label="Add artists">+</a></div>
         <div class="board"><span class="label">${esc(s.label)} · ${many(s.list.length, "artist")}</span>${s.href ? `<a class="feedlink" href="${s.href}">${s.link}</a>` : ""}</div></div>`;
     }).join("") || `<div class="none">Nothing on your shelf matches “${esc($("#find").value)}”. <a href="#/add">Search all artists</a></div>`;
+    $("#photocredit").innerHTML = [...fronts].map(id => `${esc(A(id).name)}: ${credit(id)}`).join("<br>");
   }
   $$("[data-sort]").forEach(b => b.onclick = () => { sort = b.dataset.sort; store.set("stanner.sort", sort); draw(); });
   $("#find").oninput = draw;
@@ -902,7 +938,7 @@ function openDrawer(id, shows, closed) {
   $("#over").innerHTML = `<div id="scrim"></div><aside id="drawer" role="dialog" aria-label="${esc(a.name)}">
     <div class="dhead" style="${paint(id)}">${pictureLink(id, "photo") || `<div class="photo">${esc(initials(a.name))}</div>`}<div class="info">
       <span class="eyebrow">${esc([genreOf(id), groups[0]].filter(Boolean).join(" · "))}</span><h2>${esc(a.name)}</h2>
-      <div class="actions"><span id="dfollow"></span>${star(id, true)}<a href="#/a/${id}">Full artist page</a></div></div>
+      <div class="actions"><span id="dfollow"></span>${star(id, true)}<a href="#/a/${id}">Full artist page</a></div><span class="dcredit">${credit(id)}</span></div>
       <button type="button" id="close" aria-label="Close">×</button></div>
     <div class="whatsnext"></div>
     <div class="tabs">${["Feed", "Concerts", "Releases", "Videos", "Members"].map(t => `<button type="button" data-tab="${t}">${t}</button>`).join("")}</div>
@@ -924,7 +960,7 @@ function openDrawer(id, shows, closed) {
       for (const c of kids.sort((x, y) => x.ended - y.ended || byName(x.id, y.id))) {
         const row = document.createElement("div");
         row.className = "member";
-        row.innerHTML = `<div class="blank"></div><div><a href="#/a/${c.id}">${esc(A(c.id).name)}</a><span class="hint">${c.ended ? "Former " : ""}${esc(c.relation)}</span></div>`;
+        row.innerHTML = `${pictureLink(c.id, "photo mini", id) || `<div class="blank"></div>`}<div><a href="#/a/${c.id}">${esc(A(c.id).name)}</a><span class="hint">${c.ended ? "Former " : ""}${esc(c.relation)}</span><span class="hint">${credit(c.id, id)}</span></div>`;
         followButton(row, c.id, G.seeds.includes(c.id), () => {});
         pane.append(row);
       }
@@ -936,8 +972,8 @@ function openDrawer(id, shows, closed) {
       const rows = await api("/api/events", { ids, type, limit: 30 });
       if (!pane.isConnected || !$(`#drawer [data-tab="${tab}"].on`)) return;
       const empty = `<div class="empty">Nothing here yet.</div>`;
-      if (tab === "Releases") pane.innerHTML = `<div class="covers">${rows.map(e => `<div class="cover"><div class="blank">cover art</div><span class="title">${link(e.url, e.source, esc(e.title))}</span>
-        <span class="hint">${esc([(e.payload?.kinds || []).join(", "), day(whenOf(e))].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>${rows.length ? "" : empty}<p class="credit">Release data from MusicBrainz</p>`;
+      if (tab === "Releases") pane.innerHTML = `<div class="covers">${rows.map(e => `<div class="cover"><div class="blank">cover art${thumbnail(e) ? `<img loading="lazy" src="${thumbnail(e)}" alt="">` : ""}</div><span class="title">${link(e.url, e.source, esc(e.title))}</span>
+        <span class="hint">${esc([(e.payload?.kinds || []).join(", "), day(whenOf(e))].filter(Boolean).join(" · "))}</span></div>`).join("")}</div>${rows.length ? "" : empty}<p class="credit">Release data from MusicBrainz · Covers from the Cover Art Archive</p>`;
       else if (tab === "Videos") pane.innerHTML = `${rows.map(e => `<div class="video">${thumbnail(e) ? `<img loading="lazy" src="${thumbnail(e)}" alt="">` : `<div class="blank">video</div>`}
         <div><span class="title">${link(e.url, e.source, esc(e.title))}</span><div class="hint">${day(whenOf(e))}</div></div></div>`).join("") || empty}<p class="credit">Videos via YouTube · ${YT_TERMS}</p>`;
       else pane.innerHTML = `${rows.map(e => feedRow(e, e.artist_id !== id)).join("") || empty}<p class="credit">MusicBrainz · YouTube (${YT_TERMS}) · setlist.fm · ${JAMBASE}</p>`;
@@ -1333,7 +1369,7 @@ function renderTV() {
           <div class="keys"><button type="button" id="chdown">CH −</button><button type="button" id="chup">CH +</button></div>
           <button type="button" id="guide">GUIDE · 0</button><div class="grille"></div><span class="badge-tv">STANNER</span></div>
       </div></div></div>
-      <p class="credit center">Release data: MusicBrainz · Video: YouTube · ${YT_TERMS} · ↑ ↓ change channel, 0–6 jump</p>`;
+      <p class="credit center">Release data: MusicBrainz · Covers: Cover Art Archive · Video: YouTube · ${YT_TERMS} · ↑ ↓ change channel, 0–6 jump</p>`;
     let channel = Number(store.get("stanner.tv.ch") ?? 1), story = 0, timer = null;
     if (!list[channel]) channel = 1;
     function draw() {
@@ -1350,7 +1386,7 @@ function renderTV() {
         return;
       }
       const e = rows[story];
-      $("#air").innerHTML = `<div id="story">${e ? `<div class="pic">${thumbnail(e) ? `<img src="${thumbnail(e)}" alt="">` : "cover art"}<span class="kicker">${esc(kicker(e))}</span></div>
+      $("#air").innerHTML = `<div id="story">${e ? `<div class="pic">cover art${thumbnail(e) ? `<img src="${thumbnail(e)}" alt="">` : ""}<span class="kicker">${esc(kicker(e))}</span></div>
           <div class="lower"><h2><a href="#/a/${e.artist_id}">${esc(headline(e))}</a></h2><p>${[day(e.event_time || e.published_at), link(e.url, e.source, esc(SOURCES[e.source] || e.source))].filter(Boolean).join(" · ")}</p></div>
           ${rows.length > 1 ? `<div class="progress"></div>` : ""}` : `<div class="pic">Nothing on this channel yet.</div>`}</div>
         <div class="rundown" id="rundown"><span>On this channel</span>${rows.map((r, i) =>

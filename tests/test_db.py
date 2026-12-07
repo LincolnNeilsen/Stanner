@@ -634,6 +634,29 @@ class Database(TestDatabase):
         self.assertIn("views", rows["recent"]["payload"])
         self.assertEqual(db.youtube_due(20), [])
 
+    def test_commons_photos_are_stored_shown_and_purged(self):
+        register(client := web.app.test_client(), "photos@example.com")
+        add_follow(GROUP, email="photos@example.com")
+        photo = {"url": "https://upload.wikimedia.org/a.jpg", "page": "https://commons.wikimedia.org/a",
+                 "author": "Pat", "license": "CC BY 4.0", "license_url": None}
+
+        def shown():
+            web._cache.clear()
+            return graph_of(client)["artists"][GROUP]["photo"]
+
+        self.assertIsNone(shown())
+        self.assertEqual(db.photos_due(30), [GROUP])
+        db.store_photos({GROUP: None})
+        self.assertIsNone(shown())
+        self.assertEqual(db.photos_due(30), [])
+        db.store_photos({GROUP: photo})
+        self.assertEqual(shown(), photo)
+        db.query("UPDATE commons_photos SET fetched_at = %(t)s RETURNING artist_id",
+                 {"t": db.now() - timedelta(days=31)})
+        self.assertEqual(db.photos_due(30), [GROUP])
+        db.purge(["wikimedia"])
+        self.assertIsNone(shown())
+
     def test_youtube_channel_pictures_are_stored_shown_and_expired(self):
         register(client := web.app.test_client(), "pics@example.com")
         add_follow(GROUP, email="pics@example.com")

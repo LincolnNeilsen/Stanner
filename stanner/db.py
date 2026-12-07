@@ -100,10 +100,28 @@ def expire_pictures():
         c.execute("DELETE FROM channel_pictures WHERE fetched_at < %s", [now() - timedelta(days=30)])
 
 
+def photos_due(days: int) -> list[str]:
+    return [r["id"] for r in query("""SELECT a.id FROM artists a LEFT JOIN commons_photos p ON p.artist_id = a.id
+                    WHERE p.fetched_at IS NULL OR p.fetched_at < %(cutoff)s
+                    ORDER BY 1""", {"cutoff": now() - timedelta(days=days)})]
+
+
+def store_photos(found: dict[str, dict | None]):
+    fields = ("url", "page", "author", "license", "license_url")
+    updates = ", ".join(f"{f} = EXCLUDED.{f}" for f in (*fields, "fetched_at"))
+    with connect() as c, c.cursor() as cur:
+        cur.executemany(f"""INSERT INTO commons_photos (artist_id, {", ".join(fields)}, fetched_at)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (artist_id) DO UPDATE SET {updates}""",
+                        [(artist, *((photo or {}).get(f) for f in fields), now()) for artist, photo in found.items()])
+
+
 def purge(sources: list[str]) -> int:
     with connect() as c:
         if "youtube" in sources:
             c.execute("DELETE FROM channel_pictures")
+        if "wikimedia" in sources:
+            c.execute("DELETE FROM commons_photos")
         return c.execute("DELETE FROM events WHERE source = ANY(%s)", [list(sources)]).rowcount
 
 
