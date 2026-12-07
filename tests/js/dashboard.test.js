@@ -544,6 +544,16 @@ test("scrapbook photos show each artist's picture with its credit", async t => {
   assert.equal(bare.text("#photocredit"), "");
 });
 
+test("a scrapbook page shows only the best show of each artist", async t => {
+  const same = (id, km, price) => away(id, { km, best: km }, { price_min: price, venue: "Sphere" });
+  const p = await start(t, { hash: "#/concerts", routes: { "/api/upcoming": () => ({ releases: [], teasers: [], played: [],
+    concerts: [same("x1", 50, 300), same("x2", 50, 200), same("x3", 60, 100), away("y", { km: 70, artist_id: SOLO })] }) } });
+  const page = p.$(".page");
+  assert.deepEqual([...page.querySelectorAll(".polaroid")].map(a => a.getAttribute("href")),
+    [`#/concerts/artist/${GROUP}`, `#/concerts/artist/${SOLO}`]);
+  assert.match(page.querySelector(".polaroid").textContent, /\$?200/);
+});
+
 test("a miles user sees no kilometers on any view", async t => {
   const p = await start(t, { routes: { "/api/upcoming": shows,
     "/api/me": () => ({ email: "e", csrf: "t", home: true, home_at: [40, -111], units: "mi", order: "best" }) } });

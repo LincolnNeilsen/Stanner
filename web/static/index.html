@@ -1025,20 +1025,21 @@ function albumPages(concerts) {
       one: `${many(g.members.filter(A).length, "artist")} · ${many(mine.length, "show")}`,
       two: `Next: ${A(mine[0].artist_id).name} · ${short(mine[0].event_time)}` } : null;
   }).filter(Boolean);
+  const four = list => list.filter((e, i) => list.findIndex(x => x.artist_id === e.artist_id) === i).slice(0, 4);
   const located = open.some(e => e.km != null);
   const today = now.getFullYear() * 12 + now.getMonth();
   const drive = 644;
   return [
     { title: "Closest to home", note: located ? "Sorted by distance, then price" : "Share your location to sort by distance", tape: "#e7a0b8",
-      items: [...open].sort(nearest).slice(0, 4).map(e => photo(e, dist(e.km))) },
+      items: four([...open].sort(nearest)).map(e => photo(e, dist(e.km))) },
     { title: "Your groups", note: "Every show from each group, in one list", tape: "#a9c5d8", items: groups.slice(0, 4) },
-    { title: "This month", note: "Soonest first", tape: "#e9c46a", items: open.filter(e => month(e) === today).slice(0, 4).map(e => photo(e)) },
+    { title: "This month", note: "Soonest first", tape: "#e9c46a", items: four(open.filter(e => month(e) === today)).map(e => photo(e)) },
     { title: "Worth the drive", note: `Under ${dist(drive)}, cheapest first`, tape: "#bcd4b8",
-      items: open.filter(e => e.km != null && e.km <= drive).sort((a, b) => price(a) - price(b)).slice(0, 4).map(e => photo(e)) },
+      items: four(open.filter(e => e.km != null && e.km <= drive).sort((a, b) => price(a) - price(b))).map(e => photo(e)) },
     { title: "Big nights", note: "Arenas and stadiums", tape: "#e7a0b8",
-      items: open.filter(e => /arena|stadium|dome/i.test(e.payload.venue || "")).slice(0, 4).map(e => photo(e)) },
+      items: four(open.filter(e => /arena|stadium|dome/i.test(e.payload.venue || ""))).map(e => photo(e)) },
     { title: "Coming next year", note: `${now.getFullYear() + 1} and later`, tape: "#a9c5d8",
-      items: open.filter(e => new Date(e.event_time).getFullYear() > now.getFullYear()).slice(0, 4).map(e => photo(e)) },
+      items: four(open.filter(e => new Date(e.event_time).getFullYear() > now.getFullYear())).map(e => photo(e)) },
   ];
 }
 
