@@ -1,3 +1,4 @@
+import importlib
 import logging
 import runpy
 import sys
@@ -56,6 +57,18 @@ class Follows(unittest.TestCase):
                         encoding="utf-8")
         with mock.patch.object(config, "FOLLOWS_FILE", path):
             self.assertEqual(config.load_follows(), {"follow": ["a"], "overrides": {"a": {"name": "Alias"}, "b": {}}})
+
+
+class UserAgent(unittest.TestCase):
+    def test_an_empty_setting_falls_back_to_the_default(self):
+        self.addCleanup(importlib.reload, config)
+        for value in ("", "  "):
+            with mock.patch.dict("os.environ", {"MUSICBRAINZ_USER_AGENT": value}):
+                importlib.reload(config)
+            self.assertTrue(config.USER_AGENT.startswith("Stanner/"))
+        with mock.patch.dict("os.environ", {"MUSICBRAINZ_USER_AGENT": "Mine/1 (me.test)"}):
+            importlib.reload(config)
+        self.assertEqual(config.USER_AGENT, "Mine/1 (me.test)")
 
 
 class Http(unittest.TestCase):

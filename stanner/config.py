@@ -26,9 +26,7 @@ TICKETMASTER_API_KEY = api_key("TICKETMASTER_API_KEY")
 SETLIST_FM_API_KEY = api_key("SETLIST_FM_API_KEY")
 JAMBASE_API_KEY = api_key("JAMBASE_API_KEY")
 JAMBASE_MONTHLY_CAP = int(os.getenv("JAMBASE_MONTHLY_CAP") or 900)
-USER_AGENT = os.getenv(
-    "MUSICBRAINZ_USER_AGENT", "Stanner/0.1 (https://github.com/LincolnNeilsen/Stanner)"
-)
+USER_AGENT = os.getenv("MUSICBRAINZ_USER_AGENT", "").strip() or "Stanner/0.1 (https://github.com/LincolnNeilsen/Stanner)"
 
 OVERLAP_DAYS = 1
 MAX_ARTISTS = int(os.getenv("MAX_ARTISTS", "600"))
