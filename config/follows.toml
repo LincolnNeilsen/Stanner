@@ -153,3 +153,9 @@ name = "Toby Keith"
 [[artist]]
 mbid = "d1393ecb-431b-4fde-a6ea-d769f2f040cb"
 name = "Kacey Musgraves"
+
+[[artist]]
+mbid = "85d76093-9865-4605-97fa-8c910929d366"
+name = "LiSA"
+follow = false
+youtube_channel_id = "UCqEfdEvLG5oQWNYlDQrGlKw"
