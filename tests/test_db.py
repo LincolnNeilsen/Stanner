@@ -1,6 +1,6 @@
 import sys
 import unittest
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -633,33 +633,6 @@ class Database(TestDatabase):
         self.assertNotIn("views", rows["alive"]["payload"])
         self.assertIn("views", rows["recent"]["payload"])
         self.assertEqual(db.youtube_due(20), [])
-
-    def test_activities_are_stored_listed_for_followed_artists_and_purged(self):
-        register(client := web.app.test_client(), "acts@example.com")
-        add_follow(GROUP, email="acts@example.com")
-        row = {"source": "mbevents", "source_id": "e1", "artist_id": GROUP, "kind": "award show", "title": "Awards",
-               "url": "https://musicbrainz.org/event/e1", "happened_on": date(2024, 11, 16)}
-        undated = {**row, "source": "wikidata", "source_id": "Q1:", "kind": "award", "title": "Prize", "happened_on": None}
-        elsewhere = {**row, "source_id": "e2", "artist_id": NEW, "title": "Not followed"}
-
-        def shown():
-            reply = client.post("/api/activities", json={"ids": [GROUP, NEW]})
-            self.assertEqual(reply.status_code, 200)
-            return [(r["title"], r["happened_on"], r["kind"], r["source"]) for r in reply.get_json()]
-
-        self.assertEqual(shown(), [])
-        db.store_activities("mbevents", [row, elsewhere])
-        db.store_activities("wikidata", [undated])
-        db.store_activities("mbevents", [{**row, "title": "Awards 2024"}, elsewhere])
-        self.assertEqual(shown(), [("Awards 2024", "2024-11-16", "award show", "mbevents"),
-                                   ("Prize", None, "award", "wikidata")])
-        db.purge(["wikidata"])
-        self.assertEqual([r[0] for r in shown()], ["Awards 2024"])
-        db.purge(["mbevents"])
-        self.assertEqual(shown(), [])
-
-    def test_activities_need_a_login(self):
-        self.assertEqual(web.app.test_client().post("/api/activities", json={"ids": [GROUP]}).status_code, 401)
 
     def test_commons_photos_are_stored_shown_and_purged(self):
         register(client := web.app.test_client(), "photos@example.com")

@@ -51,7 +51,6 @@
     "/api/me": () => ({ email: "demo@example.com", name: "Demo Fan", home_at: [40.2, -111.7], csrf: "", home: true, units: "mi", order: "best", admin: false }),
     "/api/graph": () => graph,
     "/api/events": events,
-    "/api/activities": () => [],
     "/api/upcoming": () => ({ concerts: concerts.filter(e => new Date(e.event_time) > Date.now()),
       played: concerts.filter(e => new Date(e.event_time) <= Date.now()), releases, teasers: [] }),
   };

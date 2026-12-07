@@ -32,4 +32,4 @@ class TestDatabase(unittest.TestCase):
 
     def setUp(self):
         with db.connect() as c:
-            c.execute("TRUNCATE users, events, artists, artist_links, seed_follows, ingest_runs, api_calls, commons_photos, activities CASCADE")
+            c.execute("TRUNCATE users, events, artists, artist_links, seed_follows, ingest_runs, api_calls, commons_photos CASCADE")

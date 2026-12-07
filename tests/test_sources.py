@@ -2,7 +2,7 @@ import json
 import logging
 import sys
 import unittest
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -11,7 +11,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from stanner import config, db
-from stanner.sources import jambase, mbevents, musicbrainz, setlistfm, ticketmaster, wikidata, wikimedia, youtube
+from stanner.sources import jambase, musicbrainz, setlistfm, ticketmaster, wikimedia, youtube
 
 CHANNEL = "UC" + "a" * 22
 
@@ -31,57 +31,6 @@ def patched(case, target, name, value):
     p = mock.patch.object(target, name, value)
     p.start()
     case.addCleanup(p.stop)
-
-
-class Activities(unittest.TestCase):
-    def test_musicbrainz_award_shows_and_festivals_are_kept(self):
-        events = [
-            {"id": "e1", "name": "Asia Artist Awards 2024", "type": "Award ceremony", "life-span": {"begin": "2024-11-16"}},
-            {"id": "e2", "name": "Summer Fest", "type": "Festival", "life-span": {"begin": "2019"}},
-            {"id": "e3", "name": "World Tour", "type": "Concert", "life-span": {"begin": "2023-09-07"}},
-            {"id": "e4", "name": "Untyped", "type": None, "life-span": {}}]
-        pages = [reply({"event-count": 4, "events": events[:2]}), reply({"event-count": 4, "events": events[2:]})]
-        patched(self, mbevents.db, "query", mock.Mock(return_value=[{"id": "a", "name": "Ann"}]))
-        patched(self, mbevents.db, "store_activities", store := mock.Mock())
-        patched(self, mbevents, "_get", get := mock.Mock(side_effect=pages))
-        patched(self, sys, "stdout", mock.Mock())
-        self.assertEqual(mbevents.fetch([], None), [])
-        get.assert_not_called()
-        mbevents.settle()
-        self.assertEqual(get.call_args_list[1].args[1]["offset"], 2)
-        self.assertEqual(store.call_args.args[0], "mbevents")
-        self.assertEqual(store.call_args.args[1], [
-            {"source": "mbevents", "source_id": "e1", "artist_id": "a", "kind": "award show",
-             "title": "Asia Artist Awards 2024", "url": "https://musicbrainz.org/event/e1",
-             "happened_on": date(2024, 11, 16)},
-            {"source": "mbevents", "source_id": "e2", "artist_id": "a", "kind": "festival",
-             "title": "Summer Fest", "url": "https://musicbrainz.org/event/e2", "happened_on": date(2019, 1, 1)}])
-
-    def test_wikidata_awards_are_kept_by_musicbrainz_id(self):
-        prize = "http://www.wikidata.org/entity/"
-        bindings = [
-            {"mbid": {"value": "a"}, "item": {"value": prize + "Q1"}, "itemLabel": {"value": "Golden Disc Awards"},
-             "time": {"value": "2019-01-01T00:00:00Z"}},
-            {"mbid": {"value": "a"}, "item": {"value": prize + "Q1"}, "itemLabel": {"value": "Golden Disc Awards"},
-             "time": {"value": "2019-01-01T00:00:00Z"}},
-            {"mbid": {"value": "a"}, "item": {"value": prize + "Q2"}, "itemLabel": {"value": "Asia Artist Awards"}},
-            {"mbid": {"value": "a"}, "item": {"value": prize + "Q3"}, "itemLabel": {"value": "Q3"}}]
-        patched(self, wikidata.db, "query", mock.Mock(return_value=[{"id": "a", "name": "Ann"}]))
-        patched(self, wikidata.db, "store_activities", store := mock.Mock())
-        patched(self, wikidata, "get", get := mock.Mock(return_value=reply({"results": {"bindings": bindings}})))
-        patched(self, wikidata._limit, "wait", mock.Mock())
-        patched(self, sys, "stdout", mock.Mock())
-        self.assertEqual(wikidata.fetch([], None), [])
-        get.assert_not_called()
-        wikidata.settle()
-        self.assertIn('"a"', get.call_args.kwargs["params"]["query"])
-        self.assertEqual(store.call_args.args[0], "wikidata")
-        self.assertEqual(store.call_args.args[1], [
-            {"source": "wikidata", "source_id": "Q1:2019-01-01", "artist_id": "a", "kind": "award",
-             "title": "Golden Disc Awards", "url": "https://www.wikidata.org/wiki/Q1",
-             "happened_on": date(2019, 1, 1)},
-            {"source": "wikidata", "source_id": "Q2:", "artist_id": "a", "kind": "award",
-             "title": "Asia Artist Awards", "url": "https://www.wikidata.org/wiki/Q2", "happened_on": None}])
 
 
 class Wikimedia(unittest.TestCase):

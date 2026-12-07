@@ -14,8 +14,7 @@ This is the starting point for CS452.
 | 12/02/2026 | UI/UX design. | 3.0 |
 | 12/03/2026 | UI implementation and fixing: new front-end design, live landing page demos, miles wording and tab titles. | 4.0 |
 | 12/03/2026 | Data scraping and other research: ran the data ingest, researched artist images and sources for upcoming releases. | 5.0 |
-| Class days | In class collaboration. | 4.0 |
-| **Total** | | **28.0** |
+| **Total** | | **24.0** |
 
 
 Artist tracker data pipeline (CS 452). Ingests MusicBrainz, YouTube, and concert data into Postgres.
@@ -39,7 +38,7 @@ Needs Docker Desktop and a `.env` file (copy `.env.example` and fill in the API 
 ```powershell
 docker compose up -d --build                                  # Postgres + viewer on http://127.0.0.1:5000
 docker compose run --rm app python -m stanner setup           # tables and views (the web app also does this on start)
-docker compose run --rm app python -m stanner run musicbrainz # ingest by hand (sources: musicbrainz setlistfm youtube ticketmaster jambase wikimedia mbevents wikidata)
+docker compose run --rm app python -m stanner run musicbrainz # ingest by hand (sources: musicbrainz setlistfm youtube ticketmaster jambase wikimedia)
 docker compose run --rm app python -m unittest discover tests
 docker compose down                                           # add -v to also erase the database
 ```
@@ -50,9 +49,6 @@ Release cover art is shown straight from the [Cover Art Archive](https://coverar
 
 ## Artist photos
 `python -m stanner run wikimedia` looks each stored artist up on [Wikidata](https://www.wikidata.org) by MusicBrainz ID and saves the photo's address, author, license and file page from [Wikimedia Commons](https://commons.wikimedia.org). No image files are stored. Each artist is looked up again after 30 days. A picture shows in this order: the artist's YouTube channel picture, their Commons photo, then the picture of the group they belong to, then initials. Every Commons photo needs its credit shown.
-
-## Award shows and festivals
-Each artist page has a table of award shows and festivals, kept in the `activities` table. `python -m stanner run mbevents` stores MusicBrainz events typed Award ceremony or Festival that list the artist as a performer. `python -m stanner run wikidata` stores awards the artist has won, found on [Wikidata](https://www.wikidata.org) by MusicBrainz ID, with the year when Wikidata has one. Both read every artist each time, about 1 request per second, so run them daily or weekly. Rows are added or updated, never removed, and `purge` clears a source's rows. Only what these two sources list shows up; appearances nobody has recorded there, such as attending a brand event, do not.
 
 ## Hosting on Render and Neon
 `render.yaml` runs the web app on Render's free plan from the `accounts` branch, with the database on Neon's free plan. Ingest still runs from your machine.

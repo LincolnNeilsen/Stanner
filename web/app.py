@@ -444,19 +444,6 @@ def events():
     return jsonify(rows)
 
 
-@app.post("/api/activities")
-@login_required
-def activities():
-    q = json_body()
-    mine = set(my_graph()["artists"])
-    ids = sorted(mine & {str(i) for i in q.get("ids") or []})
-    return jsonify(run("""SELECT source, artist_id, kind, title, url, happened_on FROM activities
-                          WHERE artist_id = ANY(%(ids)s::text[])
-                          ORDER BY happened_on DESC NULLS LAST, title
-                          LIMIT %(limit)s OFFSET %(offset)s""", ids=ids,
-                      limit=max(0, min(int(q.get("limit", 100)), 500)), offset=max(int(q.get("offset", 0)), 0)))
-
-
 @app.get("/admin")
 @admin_required
 def admin():
