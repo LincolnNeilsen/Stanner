@@ -336,6 +336,7 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
 @keyframes takeoff { 55% { transform: translateY(-18px) scale(1.06) rotate(-2deg); } 100% { transform: translateY(30px) scale(1.16) rotate(1deg); filter: drop-shadow(0 20px 16px rgba(0,0,0,.35)); } }
 .art { display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); grid-auto-rows: var(--cell); gap: var(--gap); padding: var(--gap); background: var(--mat); border: var(--edge) solid var(--wood); box-shadow: 0 14px 22px -10px rgba(40,25,10,.4), 0 2px 3px rgba(0,0,0,.18); }
 .art > * { background-color: var(--c, #ebe5da); color: var(--fg, #6d675f); font-size: 20px; text-decoration: none; }
+.art .photo img { object-fit: cover; }
 .art .more-cell { font: 500 11px var(--mono); }
 .card { background: #f7f4ee; padding: 7px 12px; display: flex; flex-direction: column; box-shadow: 0 2px 5px rgba(0,0,0,.12); }
 .card b { font-size: 13px; }
@@ -1196,7 +1197,7 @@ function renderConcertList(kind, key) {
 }
 
 let leafletLoading = null;
-function leaflet() {
+function loadMap() {
   if (window.L) return Promise.resolve(window.L);
   leafletLoading ||= new Promise((resolve, reject) => {
     const css = document.createElement("link"), js = document.createElement("script");
@@ -1330,7 +1331,7 @@ function renderTours() {
     $("#fit").onclick = fit;
     list();
     const box = $("#map");
-    leaflet().then(L => {
+    loadMap().then(L => {
       if (!box.isConnected) return;
       map = L.map(box).setView([39, -98], 4);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, referrerPolicy: "strict-origin-when-cross-origin",
@@ -1341,25 +1342,28 @@ function renderTours() {
   });
 }
 
-function channels(releases, teasers) {
+function channels(releases, teasers, concerts) {
   const year = new Date().getFullYear(), month = year * 12 + new Date().getMonth();
   const dated = releases.filter(e => A(e.artist_id));
   const all = [...dated, ...teasers.filter(e => A(e.artist_id))];
   const newest = [...all].sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
   const when = e => new Date(e.event_time || e.published_at);
   const grouped = family(G.groups.flatMap(g => g.members));
+  const stops = concerts.filter(e => A(e.artist_id) && e.payload.tour && e.payload.status !== "cancelled")
+    .sort((a, b) => new Date(a.event_time) - new Date(b.event_time))
+    .filter((e, i, all) => all.findIndex(x => x.artist_id === e.artist_id && x.payload.tour === e.payload.tour) === i);
   return [["Guide", []], ["Just announced", newest], ["Your groups", all.filter(e => grouped.has(e.artist_id))],
     ["Out this month", dated.filter(e => when(e).getFullYear() * 12 + when(e).getMonth() === month)],
     ["Closest to release", dated], ["Members & solo", all.filter(e => !G.seeds.includes(e.artist_id))],
-    [`Later in ${year + 1}`, dated.filter(e => when(e).getFullYear() > year)]]
+    [`Later in ${year + 1}`, dated.filter(e => when(e).getFullYear() > year)], ["Tour stops", stops]]
     .map(([name, rows]) => ({ name, rows: rows.slice(0, 4) }));
 }
 
 function renderTV() {
-  ahead("", (host, { releases, teasers }) => {
-    const list = channels(releases, teasers);
-    const kicker = e => e.source === "youtube" ? "Official teaser" : (e.payload.kinds || [])[0] || e.type;
-    const headline = e => `${A(e.artist_id).name}: ${e.title}`;
+  ahead("", (host, { releases, teasers, concerts }) => {
+    const list = channels(releases, teasers, concerts), turn = i => -135 + i * 270 / (list.length - 1);
+    const kicker = e => e.type === "concert" ? "Tour stop" : e.source === "youtube" ? "Official teaser" : (e.payload.kinds || [])[0] || e.type;
+    const headline = e => `${A(e.artist_id).name}: ${e.type === "concert" ? e.payload.tour : e.title}`;
     const everything = list[1].rows;
     host.innerHTML = `<div class="stage"><div class="scaled"><div id="tv">
         <div class="bezel"><div class="screen">
@@ -1368,20 +1372,20 @@ function renderTV() {
           <div class="ticker"><b>Releases</b><div><p>${[0, 1].map(() => everything.map(e => `${esc(headline(e))} &nbsp;•&nbsp; `).join("") || "No announcements yet &nbsp;•&nbsp; ").join("")}</p></div></div>
           <div id="noise"></div></div></div>
         <div class="controls"><span class="hint">CHANNEL</span><div class="dial"><div class="knob" id="knob"></div>${list.map((c, i) => {
-            const angle = (-135 + i * 45) * Math.PI / 180;
+            const angle = turn(i) * Math.PI / 180;
             return `<button type="button" data-ch="${i}" aria-label="Channel ${i}: ${esc(c.name)}" style="left:${56 + 56 * Math.sin(angle)}px;top:${56 - 56 * Math.cos(angle)}px">${i}</button>`;
           }).join("")}</div>
           <div class="keys"><button type="button" id="chdown">CH −</button><button type="button" id="chup">CH +</button></div>
           <button type="button" id="guide">GUIDE · 0</button><div class="grille"></div><span class="badge-tv">STANNER</span></div>
       </div></div></div>
-      <p class="credit center">Release data: MusicBrainz · Covers: Cover Art Archive · Video: YouTube · ${YT_TERMS} · ↑ ↓ change channel, 0–6 jump</p>`;
+      <p class="credit center">Release data: MusicBrainz · Covers: Cover Art Archive · Video: YouTube · ${YT_TERMS} · ↑ ↓ change channel, 0–${list.length - 1} jump</p>`;
     let channel = Number(store.get("stanner.tv.ch") ?? 1), story = 0, timer = null;
     if (!list[channel]) channel = 1;
     function draw() {
       const { name, rows } = list[channel];
       $("#chlabel").textContent = `CH ${String(channel).padStart(2, "0")}`;
       $("#chname").textContent = name;
-      $("#knob").style.setProperty("--turn", `${-135 + channel * 45}deg`);
+      $("#knob").style.setProperty("--turn", `${turn(channel)}deg`);
       $$(".dial button", host).forEach(b => b.classList.toggle("on", Number(b.dataset.ch) === channel));
       clearTimeout(timer);
       $("#counter").textContent = rows.length ? `Story ${story + 1} of ${rows.length}` : "";
@@ -1391,8 +1395,9 @@ function renderTV() {
         return;
       }
       const e = rows[story];
-      $("#air").innerHTML = `<div id="story">${e ? `<div class="pic">cover art${thumbnail(e) ? `<img src="${thumbnail(e)}" alt="">` : ""}<span class="kicker">${esc(kicker(e))}</span></div>
-          <div class="lower"><h2><a href="#/a/${e.artist_id}">${esc(headline(e))}</a></h2><p>${[day(e.event_time || e.published_at), link(e.url, e.source, esc(SOURCES[e.source] || e.source))].filter(Boolean).join(" · ")}</p></div>
+      const place = e && e.type === "concert" ? [e.payload.city, e.payload.venue].filter(Boolean).join(", ") : "";
+      $("#air").innerHTML = `<div id="story">${e ? `<div class="pic">${e.type === "concert" ? "tour stop" : "cover art"}${thumbnail(e) ? `<img src="${thumbnail(e)}" alt="">` : ""}<span class="kicker">${esc(kicker(e))}</span></div>
+          <div class="lower"><h2><a href="#/a/${e.artist_id}">${esc(headline(e))}</a></h2><p>${[day(e.event_time || e.published_at), esc(place), link(e.url, e.source, esc(SOURCES[e.source] || e.source))].filter(Boolean).join(" · ")}</p></div>
           ${rows.length > 1 ? `<div class="progress"></div>` : ""}` : `<div class="pic">Nothing on this channel yet.</div>`}</div>
         <div class="rundown" id="rundown"><span>On this channel</span>${rows.map((r, i) =>
           `<button type="button" class="${i === story ? "on" : ""}" data-story="${i}"><small>${esc(kicker(r))}</small><em>${esc(headline(r))}</em></button>`).join("")}</div>`;
@@ -1416,7 +1421,7 @@ function renderTV() {
     keys = e => {
       if (["ArrowUp", "ArrowRight"].includes(e.key)) { e.preventDefault(); tune(channel + 1); }
       if (["ArrowDown", "ArrowLeft"].includes(e.key)) { e.preventDefault(); tune(channel - 1); }
-      if (/^[0-6]$/.test(e.key)) tune(Number(e.key));
+      if (/^\d$/.test(e.key) && Number(e.key) < list.length) tune(Number(e.key));
     };
     draw();
     stage($(".stage", host), 1060, 660);
@@ -1425,14 +1430,16 @@ function renderTV() {
 
 const FRAMES = [["#1f1d1a", "#f7f5f0", 14, 92, 6], ["#f4f2ee", "#ffffff", 12, 74, 6], ["#8a5f3c", "#efe7da", 16, 80, 6], ["#b8945a", "#f7f4ee", 6, 70, 6], ["#1d1d1f", "#1d1d1f", 10, 80, 0]];
 const DROPS = [0, 70, 20, 90, 10, 50], TILTS = [-.8, .6, -.4, .8, -.6, .3];
-function artwork(members, style, big) {
+function artwork(members, style, big, shown) {
   const [wood, mat, edge, cell, gap] = FRAMES[style % FRAMES.length];
   const n = members.length;
   const cols = n <= 1 ? 1 : n <= 3 ? n : n <= 4 ? 2 : n <= 6 ? 3 : n <= 8 ? 4 : 3;
   const total = n <= 3 ? Math.max(n, 1) : n <= 8 ? cols * 2 : 9;
   const tag = big ? "a" : "span";
-  const cells = members.slice(0, n > total ? total - 1 : total).map(id =>
-    `<${tag} class="photo" style="${paint(id)}"${big ? ` href="#/a/${id}"` : ""} title="${esc(A(id).name)}">${esc(initials(A(id).name))}</${tag}>`);
+  const cells = members.slice(0, n > total ? total - 1 : total).map(id => {
+    shown?.push(id);
+    return `<${tag} class="photo" style="${paint(id)}"${big ? ` href="#/a/${id}"` : ""} title="${esc(A(id).name)}">${esc(initials(A(id).name))}${picture(id)}</${tag}>`;
+  });
   if (n > total) cells.push(`<span class="photo more-cell">+${n - total + 1} more</span>`);
   while (cells.length < total) cells.push(`<span class="photo more-cell">+ add</span>`);
   return `<span class="art" style="--cols:${cols};--cell:${big ? 96 : cell}px;--edge:${big ? 16 : edge}px;--gap:${gap}px;--wood:${wood};--mat:${mat}">${cells.join("")}</span>`;
@@ -1442,17 +1449,21 @@ function renderGroups(openId) {
   let data = { concerts: [], releases: [] }, picking = false, tab = "", sure = false, creating = false, opened = false;
   const find = () => G.groups.find(g => g.id === openId);
   $("#view").innerHTML = `<h1>Groups</h1><div class="sub">Hang your own groups of followed artists on the wall. Open a frame for its combined feed.</div><div id="wallnote"></div><div class="wall" id="wall"></div>
-    <p class="credit">MusicBrainz · YouTube (${YT_TERMS}) · setlist.fm · ${JAMBASE}</p>`;
+    <p class="credit">MusicBrainz · YouTube (${YT_TERMS}) · setlist.fm · ${JAMBASE}</p><p class="credit" id="photocredit"></p>`;
   const wall = $("#wall");
   function drawWall() {
+    const shown = [];
     wall.innerHTML = G.groups.map((g, i) => {
       const members = g.members.filter(A).sort(byName), ids = family(members);
       const fresh = members.filter(isNew).length, shows = data.concerts.filter(e => ids.has(e.artist_id)).length;
       return `<div class="hang" style="--drop:${DROPS[i % DROPS.length]}px"><i class="nail"></i><button type="button" class="frame" data-frame="${g.id}" style="--tilt:${TILTS[i % TILTS.length]}deg">
-        ${artwork(members, i)}<span class="card"><b>${g.favorite ? "★ " : ""}${esc(g.name)}</b><span>${many(members.length, "artist")} · ${many(fresh, "new release")} · ${many(shows, "upcoming show")}</span></span></button></div>`;
+        ${artwork(members, i, false, shown)}<span class="card"><b>${g.favorite ? "★ " : ""}${esc(g.name)}</b><span>${many(members.length, "artist")} · ${many(fresh, "new release")} · ${many(shows, "upcoming show")}</span></span></button></div>`;
     }).join("") + `<div class="hang" style="--drop:${DROPS[G.groups.length % DROPS.length]}px"><i class="nail"></i>${creating
       ? `<form class="new-group"><input id="group-name" maxlength="40" required placeholder="Group name" aria-label="New group name"><button class="dark">Create</button><button type="button" id="cancel">Cancel</button>${openId ? "" : `<div class="err" id="group-note" role="alert"></div>`}</form>`
       : `<button type="button" id="newframe">+ New group</button>`}</div>`;
+    const ids = [...new Set(shown)];
+    $("#photocredit").innerHTML = [...(ids.some(id => portrait(id)?.source === "YouTube") ? [`Pictures from YouTube · ${YT_TERMS}`] : []),
+      ...ids.filter(id => portrait(id)?.photo).map(id => `${esc(A(id).name)}: ${credit(id)}`)].join("<br>");
     $$("[data-frame]", wall).forEach(b => b.onclick = () => {
       b.classList.add("lift");
       later(() => { location.hash = `#/groups/${b.dataset.frame}`; }, 650);

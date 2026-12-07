@@ -417,6 +417,19 @@ test("tours list an artist's stops with the next and closest ones", async t => {
   assert.match(p.w.localStorage.getItem("stanner.tours"), /group/);
 });
 
+test("tours open again after the map library takes over the leaflet name", async t => {
+  const p = await start(t, { routes: { "/api/upcoming": tourData } });
+  const drawn = leaflet(p.w);
+  p.run("window.leaflet = {}");
+  for (const hash of ["#/tours", "#/", "#/tours"]) {
+    await p.go(hash);
+    await p.tick();
+  }
+  assert.equal(p.$$("#stops .stop").length, 3);
+  assert.doesNotMatch(p.text("#view"), /not a function/);
+  assert.equal(drawn.lines.length, 4);
+});
+
 test("tours still list stops when the map cannot load", async t => {
   const p = await start(t, { hash: "#/tours", routes: { "/api/upcoming": tourData } });
   const script = p.$('script[src*="leaflet"]');
@@ -486,6 +499,26 @@ test("releases play as TV channels", async t => {
   await p.go("#/groups");
   await p.key("3");
   await p.tick();
+});
+
+test("one TV channel is dedicated to tour stops", async t => {
+  const stop = (id, days, extra = {}, tour = "World Tour") => away(id, { event_time: future(days), ...extra },
+    { tour, city: "Tokyo", venue: "Dome" });
+  const concerts = [stop("late", 30), stop("soon", 5), stop("other", 10, { artist_id: SOLO }, "Solo Tour"), stop("loose", 1, {}, "")];
+  const p = await start(t, { hash: "#/releases", routes: { "/api/upcoming": () => ({ releases: [], teasers: [], played: [], concerts }) } });
+  assert.equal(p.$$(".dial button").length, 8);
+  await p.key("7");
+  assert.match(p.text("#chname"), /Tour stops/);
+  assert.match(p.text("#counter"), /Story 1 of 2/);
+  assert.match(p.text("#story"), /Tour stop.*Band: World Tour.*Tokyo, Dome/);
+  assert.deepEqual(p.$$("#rundown em").map(e => e.textContent), ["Band: World Tour", "Cara: Solo Tour"]);
+  await p.click("#guide");
+  assert.match(p.text("#story"), /7 · Tour stops.*Now showing: Band: World Tour/);
+  assert.match(p.text(".credit"), /0–7 jump/);
+  await p.click("#chdown");
+  assert.match(p.text("#chname"), /Tour stops/);
+  await p.click("#chup");
+  assert.match(p.text("#chname"), /Guide/);
 });
 
 const shows = () => ({ releases: [], teasers: [], played: [], concerts: [
@@ -775,6 +808,23 @@ test("groups hang as frames and a new one can be made", async t => {
   p.routes["/api/groups"] = fail(409, { error: "Name taken." });
   await p.fire(".new-group", "submit");
   assert.equal(p.text("#group-note"), "Name taken.");
+});
+
+test("group frames hold each artist's picture, credited", async t => {
+  const g = graph();
+  g.artists[GROUP].picture = "https://yt3.ggpht.com/band";
+  g.artists[SOLO].photo = { url: "https://upload.wikimedia.org/cara.jpg", page: "https://commons.wikimedia.org/cara",
+    author: "Pat", license: "CC BY 4.0", license_url: null };
+  g.groups[0].members = [GROUP, SOLO];
+  const p = await start(t, { graph: g, hash: "#/groups", routes: { "/api/upcoming": shows } });
+  assert.deepEqual(p.$$('[data-frame="1"] .photo img').map(i => i.getAttribute("src")),
+    ["https://yt3.ggpht.com/band", "https://upload.wikimedia.org/cara.jpg"]);
+  assert.equal(p.$$('[data-frame="3"] img').length, 0);
+  assert.match(p.text("#photocredit"), /Pictures from YouTube/);
+  assert.match(p.text("#photocredit"), /Cara: Photo: Pat · CC BY 4\.0 · Wikimedia Commons/);
+  await p.go("#/groups/1");
+  await p.tick();
+  assert.equal(p.$$("#modal .big-art a.photo img").length, 2);
 });
 
 test("an opened frame shows its feed and manages its artists", async t => {
