@@ -159,3 +159,9 @@ mbid = "85d76093-9865-4605-97fa-8c910929d366"
 name = "LiSA"
 follow = false
 youtube_channel_id = "UCqEfdEvLG5oQWNYlDQrGlKw"
+
+[[artist]]
+mbid = "e2529584-b250-4a22-821c-16d3d8120978"
+name = "Russell Dickerson"
+follow = false
+youtube_channel_id = "UCT9gQ15MBzq05YH3ZODrrIg"
