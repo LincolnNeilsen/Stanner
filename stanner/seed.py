@@ -1,21 +1,11 @@
-"""One-time historical seed. Separate path from the scheduled job:
-
-  1. `seed fetch`: bulk-download history to data/raw/ (resumable; existing files are skipped).
-  2. `seed load`:  raw files -> normalized Parquet in data/seed/ -> BigQuery load jobs -> dedupe.
-
-The fetch time is saved in data/raw/manifest.json and becomes each source's first watermark,
-so the first live run picks up exactly where the seed ended (minus the 1-day overlap).
-"""
-
 import json
 from datetime import datetime
 
 from . import artists as artists_mod
-from . import bq, config
+from . import config, db
 from .sources import musicbrainz, setlistfm, youtube
 
 RAW = config.RAW_DIR
-OUT = config.DATA_DIR / "seed"
 MANIFEST = RAW / "manifest.json"
 
 
@@ -32,7 +22,7 @@ def fetch(sources=("musicbrainz", "youtube", "setlistfm")):
     f = config.load_follows()
     if not f["follow"]:
         raise SystemExit("config/follows.toml has no followed artists")
-    started = bq.now().isoformat()
+    started = db.now().isoformat()
 
     print("MusicBrainz tree...")
     arts, links, raw = musicbrainz.crawl(f["follow"], f["overrides"])
@@ -61,7 +51,7 @@ def fetch(sources=("musicbrainz", "youtube", "setlistfm")):
 
     m = _load(MANIFEST) if MANIFEST.exists() else {}
     for s in sources:
-        m.setdefault(s, started)  # keep the earliest fetch time if fetch is re-run
+        m.setdefault(s, started)
     _save(MANIFEST, m)
     print("raw files saved under", RAW)
 
@@ -78,45 +68,25 @@ def _events_by_source() -> dict[str, list[dict]]:
     return out
 
 
-def _write_parquet(path, rows, fields):
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-
-    types = {"STRING": pa.string(), "TIMESTAMP": pa.timestamp("us", tz="UTC"), "BOOL": pa.bool_(),
-             "INT64": pa.int64()}
-    schema = pa.schema([(n, types[t]) for n, t in fields])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    pq.write_table(pa.Table.from_pylist(rows, schema=schema), path)
-    return path
-
-
 def load():
     if not MANIFEST.exists():
         raise SystemExit("No raw seed data. Run: python -m stanner seed fetch")
     manifest = _load(MANIFEST)
-    ts = bq.now()
+    ts = db.now()
 
     arts = _load(RAW / "musicbrainz" / "artists.json")
     links = _load(RAW / "musicbrainz" / "links.json")
     follows = config.load_follows()["follow"]
-    bq.load_parquet("artists", _write_parquet(OUT / "artists.parquet",
-                    [{**a, "updated_at": ts} for a in arts.values()], bq.ARTIST_FIELDS),
-                    bq.ARTIST_FIELDS, truncate=True)
-    bq.load_parquet("artist_links", _write_parquet(OUT / "artist_links.parquet", links, bq.LINK_FIELDS),
-                    bq.LINK_FIELDS, truncate=True)
-    bq.load_parquet("seed_follows", _write_parquet(OUT / "seed_follows.parquet",
-                    [{"mbid": m, "note": arts.get(m, {}).get("name"), "loaded_at": ts} for m in follows],
-                    bq.FOLLOW_FIELDS), bq.FOLLOW_FIELDS, truncate=True)
+    db.replace_artists([{**a, "updated_at": ts} for a in arts.values()])
+    db.load_rows("artist_links", links, db.LINK_FIELDS, truncate=True)
+    db.load_rows("seed_follows", [{"mbid": m, "note": arts.get(m, {}).get("name"), "loaded_at": ts}
+                                  for m in follows], db.FOLLOW_FIELDS, truncate=True)
 
     for source, rows in _events_by_source().items():
-        started = bq.now()
-        path = _write_parquet(OUT / f"events_{source}.parquet", rows, bq.EVENT_FIELDS)
-        new = 0
-        if rows:
-            bq.load_parquet("events_staging", path, bq.EVENT_FIELDS, truncate=True)
-            new = bq.merge_staging()
+        started = db.now()
+        new = db.insert_events(rows) if rows else 0
         wm = datetime.fromisoformat(manifest[source]) if source in manifest else None
-        bq.record_run(run_id=f"seed-{source}-{started:%Y%m%d%H%M%S}", source=source, mode="seed",
-                      started_at=started, finished_at=bq.now(), status="ok", rows_fetched=len(rows),
+        db.record_run(run_id=f"seed-{source}-{started:%Y%m%d%H%M%S}", source=source, mode="seed",
+                      started_at=started, finished_at=db.now(), status="ok", rows_fetched=len(rows),
                       rows_new=new, watermark=wm, error=None)
         print(f"seed {source}: {len(rows)} rows, {new} new, watermark={wm}")

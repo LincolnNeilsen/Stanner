@@ -1,11 +1,9 @@
-# Local development. Run: docker compose up --build   then open http://127.0.0.1:5000
 services:
   db:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: stanner
       POSTGRES_DB: stanner
-      # Local only: the database publishes no port. Reach it with `docker compose exec db psql -U stanner`.
       POSTGRES_PASSWORD: stanner-local
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -19,7 +17,8 @@ services:
     build: .
     env_file: .env
     environment:
-      HOST: 0.0.0.0 # inside the container only; published on localhost below
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://stanner:stanner-local@db:5432/stanner
     ports:
       - "127.0.0.1:5000:5000"
     volumes:

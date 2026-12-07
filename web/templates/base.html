@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600;700&display=swap">
+<style>
+:root { --ink: #1f1d1a; --page: #ebe7e1; --paper: #fbfaf7; --soft: #5b564f; --muted: #6d675f; --line: rgba(0,0,0,.12);
+  --accent: #b8325a; --err: #8e2443; --good: #2f7f55;
+  --ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--page); color: var(--ink);
+  font: 15px/1.5 var(--ui); -webkit-font-smoothing: antialiased; }
+a { color: var(--ink); text-underline-offset: 2px; }
+a:hover { color: var(--accent); }
+header { display: flex; align-items: center; gap: 20px; padding: 16px 32px; flex-wrap: wrap; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.02em; text-decoration: none; }
+.logo i { width: 22px; height: 22px; border-radius: 50%; background: var(--ink); display: flex; align-items: center; justify-content: center; }
+.logo i::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--page); }
+nav { display: flex; gap: 12px; align-items: center; margin-left: auto; flex-wrap: wrap; }
+main { flex: 1; width: 100%; }
+.wrap { max-width: 960px; margin: 0 auto; padding: 16px 20px 56px; }
+.site-footer { width: 100%; max-width: 1240px; margin: 0 auto; display: flex; gap: 6px 18px; flex-wrap: wrap; padding: 24px 32px 32px; font: 11px var(--mono); color: var(--muted); }
+.site-footer a { color: var(--muted); }
+h1 { font: 800 48px/.95 var(--display); text-transform: uppercase; margin: 0 0 18px; }
+h2 { font-size: 18px; margin: 28px 0 8px; }
+.btn { display: inline-block; font: 600 14px var(--ui); white-space: nowrap; text-decoration: none; cursor: pointer; border-radius: 999px;
+  border: 1px solid var(--ink); background: var(--ink); color: #f7f5f1; padding: 10px 20px; }
+.btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.plain { background: transparent; color: var(--ink); border-color: rgba(0,0,0,.18); }
+.btn.plain:hover { color: var(--accent); }
+.btn.danger { background: transparent; color: var(--err); border-color: var(--err); }
+.btn.danger:hover { background: var(--err); color: #fff; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+label { display: block; font-weight: 600; font-size: 13px; margin-bottom: 14px; }
+input, select { display: block; width: 100%; margin-top: 5px; padding: 11px 13px; font: 15px var(--ui); color: var(--ink);
+  border: 1px solid rgba(0,0,0,.16); border-radius: 6px; background: #fff; }
+input[type=checkbox] { display: inline-block; width: 16px; height: 16px; margin: 0; accent-color: var(--ink); flex: none; }
+.auth { max-width: 440px; margin: 16px auto; background: var(--paper); border-radius: 10px; padding: 28px; box-shadow: 0 24px 50px -24px rgba(30,20,10,.45); }
+.auth h1 { font-size: 32px; }
+.auth .btn { width: 100%; margin-top: 4px; }
+.auth .btn.small { width: auto; margin: 0; padding: 5px 12px; font-size: 13px; }
+.hint { color: var(--muted); font-size: 12px; font-weight: 400; }
+.error { color: var(--err); background: #f7e3e9; border-radius: 6px; padding: 10px 12px; margin: 0 0 16px; font-size: 13px; }
+.notice { color: var(--good); background: #d7ecdf; border-radius: 6px; padding: 10px 12px; margin: 0; font-size: 13px; }
+.doc { max-width: 680px; }
+.follows { list-style: none; padding: 0; margin: 0 0 24px; }
+.follows li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.follows li > span { min-width: 0; overflow-wrap: anywhere; }
+.profile .auth { margin: 16px auto; }
+.profile h2 { margin: 0 0 12px; }
+.profile .follows { margin: 0; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--paper); }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { white-space: nowrap; font: 500 10px var(--mono); text-transform: uppercase; color: var(--muted); }
+.good { color: var(--good); }
+.bad { color: var(--err); }
+.why { min-width: 240px; overflow-wrap: anywhere; }
+.alt { text-align: center; color: var(--soft); font-size: 13px; margin: 18px 0 0; }
+@media (max-width: 700px) { header { padding: 14px 16px; } .site-footer { padding: 20px 16px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; } html { scroll-behavior: auto; } }
+{% block style %}{% endblock %}
+</style>
+</head>
+<body>
+{% block header %}
+<header>
+  <a class="logo" href="{{ url_for('landing') }}"><i></i>Stanner</a>
+  <nav>{% block nav %}{% endblock %}</nav>
+</header>
+{% endblock %}
+<main>{% block page %}<div class="wrap">{% block content %}{% endblock %}</div>{% endblock %}</main>
+{% include "_footer.html" %}
+</body>
+</html>

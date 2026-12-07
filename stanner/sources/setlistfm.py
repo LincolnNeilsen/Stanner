@@ -1,15 +1,14 @@
-"""setlist.fm: past concerts, keyed directly by MusicBrainz ID."""
-
 from datetime import datetime, timezone
 
 from .. import config
 from ..http import RateLimiter, get
-from . import event
+from . import each, event
 
 NAME = "setlistfm"
 API = "https://api.setlist.fm/rest/1.0"
-_limit = RateLimiter(0.6)  # ~2 req/s allowed
-SEED_MAX_PAGES = 25  # 20 setlists per page
+_limit = RateLimiter(0.6)
+SEED_MAX_PAGES = 25
+warnings: list[str] = []
 
 
 def _headers():
@@ -39,26 +38,26 @@ def to_event(s: dict, artist_id: str) -> dict:
                           "tour": (s.get("tour") or {}).get("name"), "songs": n_songs})
 
 
+def _recent(artist: dict, since) -> list[dict]:
+    if artist.get("backfill"):
+        return [to_event(s, artist["id"]) for s in seed_fetch(artist["id"])]
+    rows, p = [], 1
+    while True:
+        d = page(artist["id"], p)
+        if not d or not d.get("setlist"):
+            return rows
+        for s in d["setlist"]:
+            if since and _date(s) < since:
+                return rows
+            rows.append(to_event(s, artist["id"]))
+        if not since or p * d["itemsPerPage"] >= d["total"]:
+            return rows
+        p += 1
+
+
 def fetch(artists: list[dict], since) -> list[dict]:
-    """Newest first; page until we pass the watermark."""
-    rows = []
-    for a in artists:
-        p = 1
-        while True:
-            d = page(a["id"], p)
-            if not d or not d.get("setlist"):
-                break
-            older = False
-            for s in d["setlist"]:
-                if since and _date(s) < since:
-                    older = True
-                    break
-                rows.append(to_event(s, a["id"]))
-            # No watermark yet (seed not run): only take the newest page.
-            if older or not since or p * d["itemsPerPage"] >= d["total"]:
-                break
-            p += 1
-    return rows
+    _headers()
+    return each(artists, lambda a: _recent(a, since), warnings)
 
 
 def seed_fetch(mbid: str) -> list[dict]:

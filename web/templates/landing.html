@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block style %}
+.bar { position: sticky; top: 0; z-index: 50; background: rgba(235,231,225,.92); backdrop-filter: blur(6px); border-bottom: 1px solid rgba(0,0,0,.06); }
+.anchors { display: flex; gap: 4px; flex-wrap: wrap; }
+.anchors a { padding: 7px 12px; border-radius: 999px; text-decoration: none; color: var(--soft); font-size: 14px; }
+.anchors a:hover { background: rgba(0,0,0,.06); color: var(--ink); }
+.hero { max-width: 1240px; margin: 0 auto; padding: 96px 32px 72px; display: flex; flex-direction: column; align-items: flex-start; gap: 22px; }
+.eyebrow { font: 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.hero h1 { font-size: clamp(52px, 9vw, 124px); line-height: .88; max-width: 1000px; margin: 0; }
+.hero p { font-size: 18px; max-width: 620px; margin: 0; color: #4d483f; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.band { border-top: 1px solid rgba(0,0,0,.08); background: var(--band); scroll-margin-top: 60px; }
+.inner { max-width: 1240px; margin: 0 auto; padding: 80px 32px; display: flex; flex-wrap: wrap; gap: 48px; align-items: center; }
+.band:nth-of-type(odd) .inner { flex-direction: row-reverse; justify-content: flex-end; }
+.copy { flex: 1 1 280px; max-width: 380px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.copy h2 { font: 800 56px/.9 var(--display); text-transform: uppercase; margin: 0; }
+.copy p { margin: 0; font-size: 16px; color: #4d483f; }
+.try { font: 11px var(--mono); color: var(--muted); }
+.demo { flex: 1 1 520px; max-width: 760px; min-width: 0; position: relative; overflow: hidden; border-radius: 8px; background: var(--page); box-shadow: 0 24px 50px -24px rgba(30,20,10,.45); }
+.demo iframe { display: block; border: 0; width: 1100px; transform-origin: top left; }
+.tv-band { color: #f4f1ec; }
+.tv-band .copy p { color: #d8d2c8; }
+.tv-band .try, .tv-band .eyebrow { color: #b8b0a4; }
+.tv-band a { color: #f4f1ec; }
+.closing { text-align: center; padding: 96px 20px; display: flex; flex-direction: column; align-items: center; gap: 16px; border-top: 1px solid rgba(0,0,0,.08); }
+.closing h2 { font: 800 clamp(44px, 7vw, 88px)/.9 var(--display); text-transform: uppercase; margin: 0; }
+.closing p { margin: 0; color: #4d483f; }
+@media (max-width: 700px) { .anchors { display: none; } .hero { padding: 56px 20px 44px; } .inner { padding: 52px 16px; gap: 28px; } .demo { flex-basis: 100%; height: 560px; } .demo iframe { width: 100%; height: 100%; } }
+{% endblock %}
+{% block header %}
+<header class="bar">
+  <a class="logo" href="{{ url_for('landing') }}"><i></i>Stanner</a>
+  <div class="anchors"><a href="#shelf">Shelf</a><a href="#concerts">Concerts</a><a href="#tours">Tours</a><a href="#releases">Releases</a><a href="#groups">Groups</a></div>
+  <nav>{% if signed_in %}<a class="btn" href="{{ url_for('dashboard') }}">Open your shelf</a>{% else %}<a href="{{ url_for('auth.login') }}">Log in</a><a class="btn" href="{{ url_for('auth.register') }}">Create account</a>{% endif %}</nav>
+</header>
+{% endblock %}
+{% block page %}
+<div class="hero">
+  <span class="eyebrow">Free artist tracker · every genre</span>
+  <h1>Every artist you follow, in one place.</h1>
+  <p>Stanner collects releases, announcements, videos, concerts and setlists for the artists you follow, including their members and sub-groups. Shows are ranked mainly by distance from home, then price and date.</p>
+  <div class="actions">{% if signed_in %}<a class="btn" href="{{ url_for('dashboard') }}">Open your shelf</a>{% else %}<a class="btn" href="{{ url_for('auth.register') }}">Create a free account</a>{% endif %}<a class="btn plain" href="#shelf">Try the pages ↓</a></div>
+  <span class="try">MusicBrainz · YouTube · setlist.fm · <a href="https://www.jambase.com" target="_blank" rel="nofollow noopener">Concert data by JamBase</a></span>
+</div>
+
+<section id="shelf" class="band" style="--band: #f4f1ec"><div class="inner">
+  <div class="copy"><span class="eyebrow">01 · Shelf</span><h2>Your collection on a shelf</h2>
+    <p>Each artist you follow is a jewel case on a bookshelf, sorted into your groups. Dots on the spine mark new releases and nearby shows. Pull one out to read that artist's feed.</p>
+    <span class="try">Try it: click a spine. Sample data.</span><a href="{{ url_for('auth.register') }}">Open Shelf →</a></div>
+  <div class="demo" data-height="870"><iframe src="/demo#/" title="Shelf demo with sample data" loading="lazy" height="870"></iframe></div>
+</div></section>
+
+<section id="concerts" class="band" style="--band: #ebe7e1"><div class="inner">
+  <div class="copy"><span class="eyebrow">02 · Concerts</span><h2>A scrapbook of shows</h2>
+    <p>Upcoming concerts in a photo album you flip through, with pages like Closest to home and This month. Shows are ranked by distance, then price and date.</p>
+    <span class="try">Try it: flip the pages. Sample data.</span><a href="{{ url_for('auth.register') }}">Open Concerts →</a></div>
+  <div class="demo" data-height="760"><iframe src="/demo#/concerts" title="Concerts demo with sample data" loading="lazy" height="760"></iframe></div>
+</div></section>
+
+<section id="tours" class="band" style="--band: #f4f1ec"><div class="inner">
+  <div class="copy"><span class="eyebrow">03 · Tours</span><h2>Follow the route</h2>
+    <p>Pick an artist or group to see their tour route on a map. Their photo marks the next stop, and your home is pinned so you can see how close the tour gets.</p>
+    <span class="try">Try it: pick an artist, then a stop. Sample data.</span><a href="{{ url_for('auth.register') }}">Open Tours →</a></div>
+  <div class="demo" data-height="620"><iframe src="/demo#/tours" title="Tours demo with sample data" loading="lazy" height="620"></iframe></div>
+</div></section>
+
+<section id="releases" class="band tv-band" style="--band: #2b2723"><div class="inner">
+  <div class="copy"><span class="eyebrow">04 · Releases</span><h2>New music, on air</h2>
+    <p>A news channel for upcoming releases. Turn the dial to switch between channels such as Just announced, Out this month and Members &amp; solo.</p>
+    <span class="try">Try it: turn the dial. Sample data.</span><a href="{{ url_for('auth.register') }}">Open Releases →</a></div>
+  <div class="demo" data-height="650"><iframe src="/demo#/releases" title="Releases demo with sample data" loading="lazy" height="650"></iframe></div>
+</div></section>
+
+<section id="groups" class="band" style="--band: #e4ddd2"><div class="inner">
+  <div class="copy"><span class="eyebrow">05 · Groups</span><h2>Frame your own groups</h2>
+    <p>Group artists however you like and hang each group as a frame on a wall. Open a frame to see one combined feed and add artists to it.</p>
+    <span class="try">Try it: open a frame. Sample data.</span><a href="{{ url_for('auth.register') }}">Open Groups →</a></div>
+  <div class="demo" data-height="660"><iframe src="/demo#/groups" title="Groups demo with sample data" loading="lazy" height="660"></iframe></div>
+</div></section>
+
+<div class="closing">
+  <h2>Start your shelf.</h2>
+  <p>Free, non-commercial, and every genre. Follow your first artist in a minute.</p>
+  <div class="actions">{% if signed_in %}<a class="btn" href="{{ url_for('dashboard') }}">Open your shelf</a>{% else %}<a class="btn" href="{{ url_for('auth.register') }}">Create account</a><a class="btn plain" href="{{ url_for('auth.login') }}">Log in</a>{% endif %}</div>
+</div>
+<script>
+(() => {
+  const fit = () => {
+    const phone = window.matchMedia("(max-width: 700px)").matches;
+    for (const box of document.querySelectorAll(".demo")) {
+      const frame = box.querySelector("iframe"), scale = box.clientWidth / 1100;
+      frame.style.transform = phone ? "" : `scale(${scale})`;
+      box.style.height = phone ? "" : `${box.dataset.height * scale}px`;
+    }
+  };
+  window.onresize = fit;
+  fit();
+})();
+</script>
+{% endblock %}

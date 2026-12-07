@@ -1,16 +1,55 @@
-"""Each source module exposes:
-
-    NAME: str
-    fetch(artists, since) -> list[event dict]      # live path
-    (optional) seed_fetch(artists) / seed_events()  # one-time bulk path, see stanner/seed.py
-"""
-
+import logging
 from datetime import datetime
+
+import requests
+
+from ..http import redact
+from ..log import reason
+
+MAX_FAILURES_IN_A_ROW = 5
+log = logging.getLogger(__name__)
+
+
+def describe(error: Exception) -> str:
+    return redact(f"{type(error).__name__}: {error}")[:300]
+
+
+def each(artists: list[dict], fetch_one, warnings: list[str]) -> list[dict]:
+    rows, failed, streak, tried = [], [], 0, 0
+    for a in artists:
+        tried += 1
+        try:
+            rows += fetch_one(a)
+            streak = 0
+        except Exception as e:
+            name = a.get("name") or a["id"]
+            log.warning("%s: failed for %s (%s): %s", fetch_one.__module__.rsplit(".", 1)[-1], name, a["id"],
+                        reason(e), exc_info=not isinstance(e, requests.RequestException))
+            failed.append((name, describe(e)))
+            streak += 1
+            if streak == MAX_FAILURES_IN_A_ROW:
+                break
+    if failed:
+        summary = (f"{len(failed)} of {len(artists)} artists failed ({', '.join(n for n, _ in failed[:10])}); "
+                   f"first error: {failed[0][1]}")
+        if tried < len(artists):
+            summary += f"; stopped after {streak} failures in a row, {len(artists) - tried} not tried"
+        if len(failed) == tried:
+            raise RuntimeError(summary)
+        warnings.append(summary)
+    return rows
+
+
+def number(value) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def event(source, source_id, artist_id, type_, title, url, *, published_at=None, event_time=None,
           payload=None) -> dict:
-    from ..bq import dumps, now
+    from ..db import dumps, now
 
     return {
         "source": source,
@@ -27,7 +66,6 @@ def event(source, source_id, artist_id, type_, title, url, *, published_at=None,
 
 
 def parse_date(s: str | None) -> datetime | None:
-    """MusicBrainz-style partial dates: YYYY, YYYY-MM, YYYY-MM-DD."""
     from datetime import timezone
 
     if not s:

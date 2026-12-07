@@ -1,0 +1,8 @@
+{
+  "include": ["build/dashboard.js", "build/_account.js", "build/landing.js", "build/demo.js"],
+  "reporter": ["text"],
+  "check-coverage": true,
+  "lines": 80,
+  "branches": 80,
+  "functions": 80
+}

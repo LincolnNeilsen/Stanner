@@ -1,4 +1,3 @@
-# One image for both the viewer and the CLI (`python -m stanner ...`).
 FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1

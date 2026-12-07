@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block nav %}
+<a class="btn plain" href="{{ url_for('dashboard') }}">Back to dashboard</a>
+{% endblock %}
+{% set names = {"youtube": "YouTube", "setlistfm": "setlist.fm", "musicbrainz": "MusicBrainz", "ticketmaster": "Ticketmaster", "jambase": "JamBase"} %}
+{% macro when(t) %}{{ t.strftime("%b %d, %H:%M UTC") if t else "never" }}{% endmacro %}
+{% block content %}
+<h1>Admin</h1>
+
+<h2>Pipeline status</h2>
+{% if sources %}
+<div class="scroll">
+  <table>
+    <tr><th>Source</th><th>Last run</th><th>Status</th><th>Last successful run</th><th>New last run</th><th>Errors 24h</th><th>Total rows</th></tr>
+    {% for s in sources %}
+    <tr><td>{{ names.get(s.source, s.source) }}</td><td>{{ when(s.last_finished) }}</td>
+      <td class="{{ 'good' if s.last_status == 'ok' else 'bad' }}">{{ s.last_status }}</td><td>{{ when(s.last_ok) }}</td>
+      <td>{{ s.last_new }}</td><td>{{ s.errors_24h }}</td><td>{{ s.rows_stored }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% else %}
+<p class="hint">No ingest runs yet.</p>
+{% endif %}
+
+<h2>Recent runs</h2>
+<div class="scroll">
+  <table>
+    <tr><th>Started</th><th>Source</th><th>Mode</th><th>Status</th><th>Fetched</th><th>New</th><th>Error</th></tr>
+    {% for r in runs %}
+    <tr><td>{{ when(r.started_at) }}</td><td>{{ names.get(r.source, r.source) }}</td><td>{{ r.mode }}</td>
+      <td class="{{ 'good' if r.status == 'ok' else 'bad' }}">{{ r.status }}</td>
+      <td>{{ r.rows_fetched }}</td><td>{{ r.rows_new }}</td><td class="why">{{ r.error or "" }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}
