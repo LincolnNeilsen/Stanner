@@ -351,19 +351,23 @@ def upcoming_for_user(tz) -> dict:
         SELECT e.source, e.source_id, e.artist_id, e.type, e.title, e.url, e.event_time, e.published_at,
                e.payload,
                CASE WHEN e.source = 'youtube' THEN 'teasers'
-                    WHEN e.type = 'concert' THEN 'concerts' ELSE 'releases' END AS section
+                    WHEN e.type = 'concert' THEN 'concerts'
+                    WHEN NOT {FROM_TODAY} THEN 'recent' ELSE 'releases' END AS section
         FROM events e
         WHERE e.artist_id = ANY(%(ids)s::text[]) AND e.source IN ({OFFICIAL})
           AND ((e.type IN ('concert', 'release', 'announcement') AND e.source <> 'youtube' AND {FROM_TODAY})
                OR (e.type = 'announcement' AND e.source = 'youtube'
-                   AND e.published_at >= now() - interval '30 days'))
+                   AND e.published_at >= now() - interval '30 days')
+               OR (e.type = 'release' AND e.source = 'musicbrainz' AND NOT {FROM_TODAY}
+                   AND {WHEN} >= now() - interval '30 days'))
         ORDER BY COALESCE(e.event_time, e.published_at), e.source, e.source_id
         LIMIT 2000""", {"ids": list(my_graph()["artists"]), **viewer_today(tz)})
-    found = {"concerts": [], "releases": [], "teasers": []}
+    found = {"concerts": [], "releases": [], "teasers": [], "recent": []}
     for r in rows:
         r["payload"] = r["payload"] or {}
         found[r.pop("section")].append(r)
     found["teasers"].reverse()
+    found["recent"].reverse()
     user = auth.current_user()
     home = (user["home_lat"], user["home_lon"]) if user["home_lat"] is not None else None
     found["concerts"] = concerts.rank(concerts.merge(found["concerts"]), home, db.now())

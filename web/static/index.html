@@ -663,7 +663,7 @@ function filterBar(host, counts, onChange, extraHtml = "") {
 const toQuery = (state, ids) => state.tab === "upcoming"
   ? { ids, upcoming: true, tz: TZ, q: state.q } : { ids, type: state.tab, q: state.q };
 
-const upcoming = async () => ({ concerts: [], releases: [], teasers: [], played: [],
+const upcoming = async () => ({ concerts: [], releases: [], teasers: [], played: [], recent: [],
   ...await api(`/api/upcoming?tz=${encodeURIComponent(TZ)}`) });
 
 async function whatsNext(host, id) {
@@ -1342,28 +1342,30 @@ function renderTours() {
   });
 }
 
-function channels(releases, teasers, concerts) {
+function channels(releases, teasers, concerts, recent) {
   const year = new Date().getFullYear(), month = year * 12 + new Date().getMonth();
   const dated = releases.filter(e => A(e.artist_id));
-  const all = [...dated, ...teasers.filter(e => A(e.artist_id))];
+  const aired = new Set();
+  const fresh = teasers.filter(e => A(e.artist_id) && !aired.has(`${e.artist_id} ${e.title}`) && aired.add(`${e.artist_id} ${e.title}`));
+  const all = [...dated, ...fresh];
   const newest = [...all].sort((a, b) => new Date(b.published_at || 0) - new Date(a.published_at || 0));
   const when = e => new Date(e.event_time || e.published_at);
   const grouped = family(G.groups.flatMap(g => g.members));
-  const stops = concerts.filter(e => A(e.artist_id) && e.payload.tour && e.payload.status !== "cancelled")
+  const stops = concerts.filter(e => A(e.artist_id) && e.payload.status !== "cancelled")
     .sort((a, b) => new Date(a.event_time) - new Date(b.event_time))
-    .filter((e, i, all) => all.findIndex(x => x.artist_id === e.artist_id && x.payload.tour === e.payload.tour) === i);
+    .filter((e, i, all) => all.findIndex(x => x.artist_id === e.artist_id) === i);
   return [["Guide", []], ["Just announced", newest], ["Your groups", all.filter(e => grouped.has(e.artist_id))],
-    ["Out this month", dated.filter(e => when(e).getFullYear() * 12 + when(e).getMonth() === month)],
+    ["Out this month", [...dated, ...recent.filter(e => A(e.artist_id))].filter(e => when(e).getFullYear() * 12 + when(e).getMonth() === month)],
     ["Closest to release", dated], ["Members & solo", all.filter(e => !G.seeds.includes(e.artist_id))],
     [`Later in ${year + 1}`, dated.filter(e => when(e).getFullYear() > year)], ["Tour stops", stops]]
     .map(([name, rows]) => ({ name, rows: rows.slice(0, 4) }));
 }
 
 function renderTV() {
-  ahead("", (host, { releases, teasers, concerts }) => {
-    const list = channels(releases, teasers, concerts), turn = i => -135 + i * 270 / (list.length - 1);
+  ahead("", (host, { releases, teasers, concerts, recent }) => {
+    const list = channels(releases, teasers, concerts, recent), turn = i => -135 + i * 270 / (list.length - 1);
     const kicker = e => e.type === "concert" ? "Tour stop" : e.source === "youtube" ? "Official teaser" : (e.payload.kinds || [])[0] || e.type;
-    const headline = e => `${A(e.artist_id).name}: ${e.type === "concert" ? e.payload.tour : e.title}`;
+    const headline = e => `${A(e.artist_id).name}: ${e.type === "concert" ? e.payload.tour || "Next show" : e.title}`;
     const everything = list[1].rows;
     host.innerHTML = `<div class="stage"><div class="scaled"><div id="tv">
         <div class="bezel"><div class="screen">

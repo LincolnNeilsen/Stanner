@@ -501,17 +501,32 @@ test("releases play as TV channels", async t => {
   await p.tick();
 });
 
+test("the TV counts releases already out this month and skips repeated teasers", async t => {
+  const now = new Date();
+  const on = (months, day) => new Date(Date.UTC(now.getFullYear(), now.getMonth() + months, day, 12)).toISOString();
+  const out = (id, when) => event(id, { type: "release", source: "musicbrainz", title: id, event_time: when, published_at: when });
+  const teaser = (id, video) => event(video, { source: "youtube", type: "announcement", title: id, event_time: null, published_at: future(-1) });
+  const p = await start(t, { hash: "#/releases", routes: { "/api/upcoming": () => ({ concerts: [], played: [], releases: [],
+    recent: [out("Fresh", on(0, 1)), out("LastMonth", on(-1, 15))],
+    teasers: [teaser("Twice", "v1"), teaser("Twice", "v2"), teaser("Once", "v3")] }) } });
+  assert.match(p.text("#counter"), /Story 1 of 2/);
+  await p.key("3");
+  assert.match(p.text("#chname"), /Out this month/);
+  assert.deepEqual(p.$$("#rundown em").map(e => e.textContent), ["Band: Fresh"]);
+});
+
 test("one TV channel is dedicated to tour stops", async t => {
   const stop = (id, days, extra = {}, tour = "World Tour") => away(id, { event_time: future(days), ...extra },
     { tour, city: "Tokyo", venue: "Dome" });
-  const concerts = [stop("late", 30), stop("soon", 5), stop("other", 10, { artist_id: SOLO }, "Solo Tour"), stop("loose", 1, {}, "")];
+  const concerts = [stop("late", 30), stop("soon", 5), stop("other", 10, { artist_id: SOLO }, "Solo Tour"),
+    stop("loose", 20, { artist_id: MEMBER }, ""), stop("off", 2, { artist_id: UNIT, payload: { status: "cancelled" } })];
   const p = await start(t, { hash: "#/releases", routes: { "/api/upcoming": () => ({ releases: [], teasers: [], played: [], concerts }) } });
   assert.equal(p.$$(".dial button").length, 8);
   await p.key("7");
   assert.match(p.text("#chname"), /Tour stops/);
-  assert.match(p.text("#counter"), /Story 1 of 2/);
+  assert.match(p.text("#counter"), /Story 1 of 3/);
   assert.match(p.text("#story"), /Tour stop.*Band: World Tour.*Tokyo, Dome/);
-  assert.deepEqual(p.$$("#rundown em").map(e => e.textContent), ["Band: World Tour", "Cara: Solo Tour"]);
+  assert.deepEqual(p.$$("#rundown em").map(e => e.textContent), ["Band: World Tour", "Cara: Solo Tour", "Ann: Next show"]);
   await p.click("#guide");
   assert.match(p.text("#story"), /7 · Tour stops.*Now showing: Band: World Tour/);
   assert.match(p.text(".credit"), /0–7 jump/);

@@ -178,6 +178,7 @@ class Database(TestDatabase):
             add("jambase", "later-show", "concert", 40), add("jambase", "show-today", "concert", 0),
             add("setlistfm", "old-show", "concert", -1), add("musicbrainz", "album-soon", "announcement", 5),
             add("musicbrainz", "out-today", "release", 0), add("musicbrainz", "old-album", "release", -3),
+            add("musicbrainz", "last-week-album", "release", -8), add("musicbrainz", "ancient-album", "release", -40),
             add("youtube", "teaser-old", "announcement", -40), add("youtube", "teaser-week", "announcement", -7),
             add("youtube", "teaser-new", "announcement", -1), add("youtube", "video-new", "video", -1),
             add("jambase", "not-mine", "concert", 3, artist="other"),
@@ -188,7 +189,8 @@ class Database(TestDatabase):
         add_follow("g")
         found = {k: [e["source_id"] for e in v] for k, v in client.get("/api/upcoming").get_json().items()}
         self.assertEqual(found, {"concerts": ["show-today", "later-show"], "releases": ["out-today", "album-soon"],
-                                 "teasers": ["teaser-new", "teaser-week"], "played": []})
+                                 "teasers": ["teaser-new", "teaser-week"], "played": [],
+                                 "recent": ["old-album", "last-week-album"]})
 
     def test_recently_played_shows_with_a_place_are_listed_for_the_tour_map(self):
         now = db.now()
