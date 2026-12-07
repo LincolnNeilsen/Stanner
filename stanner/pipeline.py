@@ -6,11 +6,12 @@ from datetime import timedelta
 from . import artists as artists_mod
 from . import config, db
 from .log import reason
-from .sources import describe, jambase, musicbrainz, setlistfm, ticketmaster, wikimedia, youtube
+from .sources import (describe, jambase, mbevents, musicbrainz, setlistfm, ticketmaster, wikidata, wikimedia,
+                      youtube)
 
 log = logging.getLogger(__name__)
 REFRESH_AFTER_DAYS = youtube.REFRESH_AFTER_DAYS
-SOURCES = {m.NAME: m for m in (youtube, ticketmaster, jambase, musicbrainz, setlistfm, wikimedia)}
+SOURCES = {m.NAME: m for m in (youtube, ticketmaster, jambase, musicbrainz, setlistfm, wikimedia, mbevents, wikidata)}
 
 
 def refresh_artist_tree(dry_run: bool) -> list[dict]:

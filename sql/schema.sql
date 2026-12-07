@@ -139,6 +139,19 @@ CREATE TABLE IF NOT EXISTS commons_photos (
   fetched_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS activities (
+  source text NOT NULL,
+  source_id text NOT NULL,
+  artist_id text NOT NULL,
+  kind text NOT NULL,
+  title text NOT NULL,
+  url text,
+  happened_on date,
+  fetched_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (source, source_id, artist_id)
+);
+CREATE INDEX IF NOT EXISTS activities_artist ON activities (artist_id, happened_on DESC);
+
 CREATE OR REPLACE VIEW followed_artists AS
 WITH RECURSIVE tree AS (
   SELECT mbid AS id, NULL::text AS parent_id, mbid AS root_id, 0 AS depth

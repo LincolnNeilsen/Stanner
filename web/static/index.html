@@ -96,6 +96,9 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
 .add input { width: 100%; max-width: 420px; }
 .genre-edit { margin: 6px 0 12px; }
 .genre-edit summary { cursor: pointer; color: var(--muted); }
+.acts { width: 100%; border-collapse: collapse; background: var(--paper); border-radius: 8px; overflow: hidden; font-size: 14px; }
+.acts th, .acts td { padding: 8px 12px; text-align: left; border-top: 1px solid rgba(0,0,0,.06); overflow-wrap: anywhere; }
+.acts th { color: var(--muted); font: 10px var(--mono); text-transform: uppercase; border-top: 0; }
 .empty, .loading { padding: 24px; text-align: center; color: var(--muted); }
 .loading::before, .busy::before { content: ""; display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 .results li.loading { justify-content: center; gap: 0; }
@@ -412,7 +415,8 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
 <script>
 const TYPES = ["release", "announcement", "video", "concert"];
 const LABEL = { release: "Releases", video: "Videos", announcement: "Announcements", concert: "Concerts" };
-const SOURCES = { youtube: "YouTube", setlistfm: "setlist.fm", musicbrainz: "MusicBrainz", ticketmaster: "Ticketmaster", jambase: "JamBase" };
+const SOURCES = { youtube: "YouTube", setlistfm: "setlist.fm", musicbrainz: "MusicBrainz", ticketmaster: "Ticketmaster", jambase: "JamBase",
+  mbevents: "MusicBrainz", wikidata: "Wikidata" };
 const PALETTE = [["#d86b3a", "#fff"], ["#2d3a6b", "#f2efe8"], ["#3f6b4f", "#f2efe8"], ["#bfb6aa", "#1f1d1a"], ["#e9c46a", "#3b2a05"],
   ["#1d1d1f", "#f2efe8"], ["#e7a0b8", "#3a1424"], ["#a9c5d8", "#14283a"], ["#c9354f", "#fff"], ["#7a5aa8", "#fff"], ["#5f87a3", "#fff"]];
 const JAMBASE = `<a href="https://www.jambase.com" target="_blank" rel="nofollow noopener">Concert data by JamBase</a>`;
@@ -749,6 +753,22 @@ function genreEditor(host, id) {
   if (reset) reset.onclick = () => save(null);
 }
 
+async function activities(host, ids) {
+  host.innerHTML = `<div class="loading">Loading…</div>`;
+  try {
+    const rows = await api("/api/activities", { ids });
+    if (!host.isConnected) return;
+    host.innerHTML = rows.length
+      ? `<table class="acts"><thead><tr><th>Date</th><th>Activity</th><th>Type</th><th>Who</th><th>Source</th></tr></thead><tbody>${rows.map(r =>
+        `<tr><td>${r.happened_on ? day(`${r.happened_on}T00:00:00+00:00`) : ""}</td><td>${link(r.url, r.source, esc(r.title))}</td><td>${esc(r.kind)}</td><td>${esc(A(r.artist_id)?.name)}</td><td>${esc(SOURCES[r.source] || r.source)}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="empty">No award shows or festivals yet.</div>`;
+  } catch (err) {
+    if (!host.isConnected) return;
+    host.innerHTML = "";
+    failed(host, err, () => activities(host, ids));
+  }
+}
+
 function renderArtist(id) {
   const a = A(id);
   if (!a) { $("#view").innerHTML = `<div class="empty">Unknown artist.</div>`; return; }
@@ -778,6 +798,7 @@ function renderArtist(id) {
     <div class="whatsnext"></div>
     ${subunits.length ? `<h2>Sub-units</h2><div class="chips">${sorted(subunits)}</div>` : ""}
     ${members.length ? `<h2>Members</h2><div class="chips">${sorted(members)}</div>` : ""}
+    <h2>Award shows &amp; festivals</h2><div id="acts"></div>
     <div class="tiles" id="tiles"></div>
     <div id="feed"></div></div>`;
 
@@ -787,6 +808,7 @@ function renderArtist(id) {
 
   let bar;
   function draw() {
+    activities($("#acts"), ids());
     const counts = sumCounts(ids());
     $("#tiles").innerHTML = TYPES.map(t => `<div class="tile" data-k="${t}"><div class="v">${fmt(counts[t])}</div><div class="l">${LABEL[t]}</div></div>`).join("");
     $$("#tiles .tile").forEach(el => el.onclick = () => bar.setTab(el.dataset.k));

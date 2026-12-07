@@ -116,12 +116,23 @@ def store_photos(found: dict[str, dict | None]):
                         [(artist, *((photo or {}).get(f) for f in fields), now()) for artist, photo in found.items()])
 
 
+def store_activities(source: str, rows: list[dict]):
+    fields = ("source", "source_id", "artist_id", "kind", "title", "url", "happened_on")
+    updates = ", ".join(f"{f} = EXCLUDED.{f}" for f in ("kind", "title", "url", "happened_on", "fetched_at"))
+    with connect() as c, c.cursor() as cur:
+        cur.executemany(f"""INSERT INTO activities ({", ".join(fields)}, fetched_at)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (source, source_id, artist_id) DO UPDATE SET {updates}""",
+                        [(*(r[f] for f in fields), now()) for r in rows])
+
+
 def purge(sources: list[str]) -> int:
     with connect() as c:
         if "youtube" in sources:
             c.execute("DELETE FROM channel_pictures")
         if "wikimedia" in sources:
             c.execute("DELETE FROM commons_photos")
+        c.execute("DELETE FROM activities WHERE source = ANY(%s)", [list(sources)])
         return c.execute("DELETE FROM events WHERE source = ANY(%s)", [list(sources)]).rowcount
 
 

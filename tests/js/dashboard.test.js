@@ -269,6 +269,28 @@ test("an artist page shows relatives and can include them", async t => {
   assert.match(p.text("#view"), /Unknown artist/);
 });
 
+test("an artist page lists award shows and festivals in a table", async t => {
+  const rows = [
+    { source: "mbevents", artist_id: MEMBER, kind: "award show", title: "Asia Artist Awards 2024", url: "https://musicbrainz.org/event/e1", happened_on: "2024-11-16" },
+    { source: "wikidata", artist_id: GROUP, kind: "award", title: "Prize <b>", url: "https://www.wikidata.org/wiki/Q1", happened_on: null }];
+  const p = await start(t, { hash: `#/a/${GROUP}`, routes: { "/api/activities": () => rows } });
+  assert.deepEqual(p.sent("/api/activities").at(-1).body.ids.sort(), [GROUP, MEMBER, UNIT, FORMER].sort());
+  const cells = p.$$("#acts tbody tr").map(r => [...r.children].map(c => c.textContent.trim()));
+  assert.deepEqual(cells, [["Nov 16, 2024", "Asia Artist Awards 2024", "award show", "Ann", "MusicBrainz"],
+    ["", "Prize <b>", "award", "Band", "Wikidata"]]);
+  assert.equal(p.$("#acts tbody b"), null);
+  p.$("#inc").checked = false;
+  await p.fire("#inc", "change");
+  assert.deepEqual(p.sent("/api/activities").at(-1).body.ids, [GROUP]);
+});
+
+test("an artist page says when there are no activities and when they cannot load", async t => {
+  const p = await start(t, { hash: `#/a/${SOLO}`, routes: { "/api/activities": () => [] } });
+  assert.match(p.text("#acts"), /No award shows or festivals yet/);
+  const q = await start(t, { hash: `#/a/${SOLO}`, routes: { "/api/activities": fail(500) } });
+  assert.match(q.text("#acts"), /Try again/i);
+});
+
 test("unfollowing from the artist page leaves it when the artist is gone", async t => {
   const p = await start(t, { hash: `#/a/${SOLO}` });
   await p.click("#follow button");
