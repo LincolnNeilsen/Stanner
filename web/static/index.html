@@ -1033,7 +1033,7 @@ function albumPages(concerts) {
     { title: "Closest to home", note: located ? "Sorted by distance, then price" : "Share your location to sort by distance", tape: "#e7a0b8",
       items: four([...open].sort(nearest)).map(e => photo(e, dist(e.km))) },
     { title: "Your groups", note: "Every show from each group, in one list", tape: "#a9c5d8", items: groups.slice(0, 4) },
-    { title: "This month", note: "Soonest first", tape: "#e9c46a", items: four(open.filter(e => month(e) === today)).map(e => photo(e)) },
+    { title: "This month", note: "Soonest first", tape: "#e9c46a", items: four(open.filter(e => month(e) === today).sort((a, b) => new Date(a.event_time) - new Date(b.event_time))).map(e => photo(e)) },
     { title: "Worth the drive", note: `Under ${dist(drive)}, cheapest first`, tape: "#bcd4b8",
       items: four(open.filter(e => e.km != null && e.km <= drive).sort((a, b) => price(a) - price(b))).map(e => photo(e)) },
     { title: "Big nights", note: "Arenas and stadiums", tape: "#e7a0b8",

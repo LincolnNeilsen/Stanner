@@ -554,6 +554,17 @@ test("a scrapbook page shows only the best show of each artist", async t => {
   assert.match(page.querySelector(".polaroid").textContent, /\$?200/);
 });
 
+test("the scrapbook's this-month page lists the soonest show first", async t => {
+  const now = new Date();
+  const on = day => new Date(Date.UTC(now.getFullYear(), now.getMonth(), day, 20)).toISOString();
+  const p = await start(t, { hash: "#/concerts", routes: { "/api/upcoming": () => ({ releases: [], teasers: [], played: [],
+    concerts: [away("late", { artist_id: GROUP, event_time: on(25) }), away("early", { artist_id: SOLO, event_time: on(5) }),
+      away("middle", { artist_id: MEMBER, event_time: on(15) })] }) } });
+  const month = p.$$(".page").find(page => page.querySelector(".ptitle b").textContent === "This month");
+  assert.deepEqual([...month.querySelectorAll(".polaroid")].map(a => a.getAttribute("href")),
+    [SOLO, MEMBER, GROUP].map(id => `#/concerts/artist/${id}`));
+});
+
 test("a miles user sees no kilometers on any view", async t => {
   const p = await start(t, { routes: { "/api/upcoming": shows,
     "/api/me": () => ({ email: "e", csrf: "t", home: true, home_at: [40, -111], units: "mi", order: "best" }) } });
