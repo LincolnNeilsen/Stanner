@@ -526,6 +526,24 @@ test("concerts are a scrapbook with an index and turning pages", async t => {
   assert.ok(p.$('a[href="#/concerts/all"]'));
 });
 
+test("scrapbook photos show each artist's picture with its credit", async t => {
+  const g = graph();
+  g.artists[MEMBER].picture = "https://yt3.ggpht.com/ann";
+  g.artists[GROUP].picture = "https://yt3.ggpht.com/band";
+  g.artists[SOLO].photo = { url: "https://upload.wikimedia.org/cara.jpg", page: "https://commons.wikimedia.org/cara",
+    author: "Pat", license: "CC BY 4.0", license_url: null };
+  const p = await start(t, { graph: g, hash: "#/concerts", routes: { "/api/upcoming": shows } });
+  const src = href => p.$(`.polaroid[href="${href}"] img`)?.getAttribute("src");
+  assert.equal(src(`#/concerts/artist/${MEMBER}`), "https://yt3.ggpht.com/ann");
+  assert.equal(src(`#/concerts/artist/${SOLO}`), "https://upload.wikimedia.org/cara.jpg");
+  assert.equal(src("#/concerts/group/1"), "https://yt3.ggpht.com/band");
+  assert.match(p.text("#photocredit"), /Pictures from YouTube/);
+  assert.match(p.text("#photocredit"), /Cara: Photo: Pat · CC BY 4\.0 · Wikimedia Commons/);
+  const bare = await start(t, { hash: "#/concerts", routes: { "/api/upcoming": shows } });
+  assert.equal(bare.$$(".polaroid img").length, 0);
+  assert.equal(bare.text("#photocredit"), "");
+});
+
 test("a miles user sees no kilometers on any view", async t => {
   const p = await start(t, { routes: { "/api/upcoming": shows,
     "/api/me": () => ({ email: "e", csrf: "t", home: true, home_at: [40, -111], units: "mi", order: "best" }) } });

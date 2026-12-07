@@ -212,6 +212,7 @@ label.toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 1
 .polaroid::before { content: ""; position: absolute; left: 70px; top: -10px; width: 72px; height: 22px; background: rgba(232,220,190,.75); }
 .polaroid.stack { box-shadow: 0 4px 12px rgba(40,25,10,.2), 8px 5px 0 -1px #f4efe4, -6px 3px 0 -1px #f1ebdf, 8px 7px 8px rgba(0,0,0,.12); }
 .polaroid .photo { height: 148px; background-color: var(--c); color: var(--fg); position: relative; }
+.polaroid .photo img { object-fit: cover; }
 .polaroid em { position: absolute; right: 8px; bottom: 8px; font: 500 9px var(--mono); font-style: normal; background: #fbf8f2; color: var(--ink); padding: 2px 6px; }
 .polaroid b { font: 700 28px/.9 var(--hand); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .polaroid small { font: 10px/1.5 var(--mono); color: #6d655a; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -1015,11 +1016,11 @@ function albumPages(concerts) {
   const price = e => e.payload.price_min ?? Infinity;
   const nearest = (a, b) => (a.km ?? Infinity) - (b.km ?? Infinity) || price(a) - price(b) || new Date(a.event_time) - new Date(b.event_time);
   const where = e => [e.payload.venue, e.payload.city].filter(Boolean).join(", ") || e.title;
-  const photo = (e, tag) => ({ id: e.artist_id, name: A(e.artist_id).name, href: `#/concerts/artist/${e.artist_id}`, tag: tag || "",
+  const photo = (e, tag) => ({ id: e.artist_id, art: e.artist_id, name: A(e.artist_id).name, href: `#/concerts/artist/${e.artist_id}`, tag: tag || "",
     one: `${short(e.event_time)} · ${where(e)}`, two: [dist(e.km), e.payload.price_min ? money(e.payload) : ""].filter(Boolean).join(" · ") });
   const groups = G.groups.map(g => {
     const ids = family(g.members), mine = open.filter(e => ids.has(e.artist_id));
-    return mine.length ? { id: `group ${g.id}`, name: g.name, href: `#/concerts/group/${g.id}`, stack: true,
+    return mine.length ? { id: `group ${g.id}`, art: mine[0].artist_id, name: g.name, href: `#/concerts/group/${g.id}`, stack: true,
       tag: mine.some(nearby) ? `${mine.filter(nearby).length} nearby` : "",
       one: `${many(g.members.filter(A).length, "artist")} · ${many(mine.length, "show")}`,
       two: `Next: ${A(mine[0].artist_id).name} · ${short(mine[0].event_time)}` } : null;
@@ -1044,8 +1045,9 @@ function albumPages(concerts) {
 function renderScrapbook() {
   ahead("", (host, { concerts }) => {
     const pages = albumPages(concerts), total = pages.length / 2;
+    const seen = [...new Set(pages.flatMap(p => p.items.map(i => i.art)))];
     const polaroid = (it, i) => `<a class="polaroid${it.stack ? " stack" : ""}" href="${it.href}" style="${paint(it.id)};left:${SLOTS[i][0]}px;top:${SLOTS[i][1]}px;--r:${SLOTS[i][2]}deg">
-      <span class="photo">${esc(initials(it.name))}${it.tag ? `<em>${esc(it.tag)}</em>` : ""}</span><b>${esc(it.name)}</b><small>${esc(it.one)}</small><small>${esc(it.two)}</small></a>`;
+      <span class="photo">${esc(initials(it.name))}${picture(it.art)}${it.tag ? `<em>${esc(it.tag)}</em>` : ""}</span><b>${esc(it.name)}</b><small>${esc(it.one)}</small><small>${esc(it.two)}</small></a>`;
     const page = (i, back) => `<div class="page${back ? " back-side" : ""}"><div class="ptitle" style="--tape:${pages[i].tape}"><i></i><b>${pages[i].title}</b><span>${esc(pages[i].note)}</span></div>
       ${pages[i].items.map(polaroid).join("") || `<p class="nothing">Nothing on this page yet.</p>`}
       <div class="foot"><span>${JAMBASE}</span><span>${String(i + 1).padStart(2, "0")}</span></div>
@@ -1061,6 +1063,8 @@ function renderScrapbook() {
         <div class="crease"></div><button type="button" id="ribbon">Index</button></div></div></div>
       <div class="under"><button type="button" id="prev">‹ Previous</button><span id="pagelabel"></span><button type="button" id="next" class="dark">Next page ›</button>
         <a class="btn" href="#/concerts/all">All shows and filters</a></div>
+      <p class="credit center" id="photocredit">${[...(seen.some(id => portrait(id)?.source === "YouTube") ? [`Pictures from YouTube · ${YT_TERMS}`] : []),
+        ...seen.filter(id => portrait(id)?.photo).map(id => `${esc(A(id).name)}: ${credit(id)}`)].join("<br>")}</p>
       <p class="credit center">← → keys flip pages · ${JAMBASE} · Setlists from setlist.fm</p>`;
     let turned = 0, flipping = -1, busy = false;
     const leaves = $$(".leaf", host), ribbon = $("#ribbon");
