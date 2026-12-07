@@ -43,6 +43,27 @@ class Start(unittest.TestCase):
         serve.assert_called_once_with(host="127.0.0.1", port=5000, debug=False)
 
 
+class Hosted(unittest.TestCase):
+    def test_the_production_entry_sets_up_logging_and_tables(self):
+        with mock.patch.object(log, "setup") as logs, mock.patch.object(db, "setup") as setup:
+            served = runpy.run_path(str(ROOT / "web" / "wsgi.py"))["app"]
+        logs.assert_called_once_with("web")
+        setup.assert_called_once_with()
+        self.assertIs(served, web.app)
+
+    def seen(self, proxies):
+        with mock.patch.dict("os.environ", {"TRUSTED_PROXIES": proxies, "SECRET_KEY": "test"}):
+            app = flask.Flask("proxied")
+            auth.init_app(app)
+        app.add_url_rule("/seen", "seen", lambda: f"{flask.request.remote_addr} {flask.request.scheme}")
+        headers = {"X-Forwarded-For": "6.6.6.6, 203.0.113.9", "X-Forwarded-Proto": "https"}
+        return app.test_client().get("/seen", headers=headers).get_data(as_text=True)
+
+    def test_visitor_addresses_are_read_only_from_a_trusted_proxy(self):
+        self.assertEqual(self.seen(""), "127.0.0.1 http")
+        self.assertEqual(self.seen("1"), "203.0.113.9 https")
+
+
 class Web(TestDatabase):
     def setUp(self):
         super().setUp()
@@ -60,6 +81,13 @@ class Web(TestDatabase):
         headers = self.client.get("/privacy").headers
         self.assertEqual((headers["X-Content-Type-Options"], headers["X-Frame-Options"], headers["Cache-Control"]),
                          ("nosniff", "DENY", "no-store"))
+
+    def test_privacy_policy_names_the_hosts(self):
+        page = self.client.get("/privacy").get_data(as_text=True)
+        self.assertIn("Render", page)
+        self.assertIn("Neon", page)
+        self.assertIn("Cover Art Archive", page)
+        self.assertIn("Wikimedia Commons", page)
 
     def test_bad_bodies_are_refused(self):
         self.assertEqual(self.post("/api/follow", ["list"]).status_code, 400)

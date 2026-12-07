@@ -8,6 +8,7 @@ from functools import wraps
 
 import psycopg
 from flask import Blueprint, abort, g, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from stanner import config, db
@@ -44,6 +45,8 @@ def init_app(app):
         PERMANENT_SESSION_LIFETIME=timedelta(days=14),
         MAX_CONTENT_LENGTH=64 * 1024,
     )
+    if proxies := int(os.getenv("TRUSTED_PROXIES") or 0):
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
     app.register_blueprint(bp)
     app.jinja_env.globals["csrf_token"] = csrf_token
 

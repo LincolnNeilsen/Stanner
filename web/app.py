@@ -454,7 +454,11 @@ def admin():
                          FROM ingest_runs ORDER BY started_at DESC LIMIT 25"""))
 
 
-if __name__ == "__main__":
+def create():
     logs.setup("web")
     db.setup()
-    app.run(host=os.getenv("HOST", "127.0.0.1"), port=5000, debug=False)
+    return app
+
+
+if __name__ == "__main__":
+    create().run(host=os.getenv("HOST", "127.0.0.1"), port=5000, debug=False)

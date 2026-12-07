@@ -50,6 +50,29 @@ Release cover art is shown straight from the [Cover Art Archive](https://coverar
 ## Artist photos
 `python -m stanner run wikimedia` looks each stored artist up on [Wikidata](https://www.wikidata.org) by MusicBrainz ID and saves the photo's address, author, license and file page from [Wikimedia Commons](https://commons.wikimedia.org). No image files are stored. Each artist is looked up again after 30 days. A picture shows in this order: the artist's YouTube channel picture, their Commons photo, then the picture of the group they belong to, then initials. Every Commons photo needs its credit shown.
 
+## Hosting on Render and Neon
+`render.yaml` runs the web app on Render's free plan from the `accounts` branch, with the database on Neon's free plan. Ingest still runs from your machine.
+
+1. In Neon, create a project with Postgres 17 in the AWS US West (Oregon) region. Copy the **direct** connection string, not the pooled one, which rejects the app's connection options.
+2. Put it in `.env` as `NEON_DATABASE_URL=` with no quotes.
+3. Copy the local database into the empty Neon database, accounts included:
+```powershell
+docker run --rm --network stanner_default --env-file .env postgres:17-alpine sh -c 'PGPASSWORD=stanner-local pg_dump --no-owner --no-privileges -h db -U stanner stanner | psql -q -v ON_ERROR_STOP=1 "$NEON_DATABASE_URL"'
+```
+4. In Render, choose New, then Blueprint, pick this repository and the `accounts` branch, and paste the same connection string when asked for `DATABASE_URL`.
+
+To collect data for the online site, or give an account admin access there, point the command at Neon:
+```powershell
+docker compose run --rm app sh -c 'DATABASE_URL="$NEON_DATABASE_URL" python -m stanner run musicbrainz youtube setlistfm jambase wikimedia'
+docker compose run --rm app sh -c 'DATABASE_URL="$NEON_DATABASE_URL" python -m stanner refresh-youtube'
+docker compose run --rm app sh -c 'DATABASE_URL="$NEON_DATABASE_URL" python -m stanner admin you@example.com'
+```
+- New follows have no releases, videos or concerts until the next ingest. The site shows new data within 10 minutes.
+- Run `refresh-youtube` against Neon at least weekly.
+- The JamBase call count is kept in each database, so once the site is online, ingest only into Neon to stay under the cap.
+- A free Render service sleeps after 15 minutes without visitors and takes about a minute to wake.
+- Pushing to `accounts` redeploys the site.
+
 ## When ingest fails
 One failing artist or source does not stop the rest. Each source run ends as:
 
