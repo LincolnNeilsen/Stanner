@@ -515,6 +515,26 @@ test("the TV counts releases already out this month and skips repeated teasers",
   assert.deepEqual(p.$$("#rundown em").map(e => e.textContent), ["Band: Fresh"]);
 });
 
+test("a TV story without cover art shows the artist's photo, credited", async t => {
+  const g = graph();
+  g.artists[GROUP].picture = "https://yt3.ggpht.com/band";
+  g.artists[SOLO].photo = { url: "https://upload.wikimedia.org/cara.jpg", page: "https://commons.wikimedia.org/cara",
+    author: "Pat", license: "CC BY 4.0", license_url: null };
+  const stop = (id, days, artist) => away(id, { event_time: future(days), artist_id: artist }, { tour: "Tour" });
+  const release = event("rel", { type: "release", source: "musicbrainz", title: "Album", event_time: future(3), published_at: future(-1) });
+  const p = await start(t, { graph: g, hash: "#/releases", routes: { "/api/upcoming": () => ({ releases: [release], teasers: [],
+    played: [], concerts: [stop("a", 5, GROUP), stop("b", 9, SOLO)] }) } });
+  const shown = () => p.$$("#story .pic img").map(i => i.getAttribute("src"));
+  assert.deepEqual(shown(), ["https://coverartarchive.org/release-group/rel/front-250"]);
+  assert.equal(p.text("#tvcredit"), "");
+  await p.key("7");
+  assert.deepEqual(shown(), ["https://yt3.ggpht.com/band"]);
+  assert.match(p.text("#tvcredit"), /Picture from YouTube/);
+  await p.click('#rundown [data-story="1"]');
+  assert.deepEqual(shown(), ["https://upload.wikimedia.org/cara.jpg"]);
+  assert.match(p.text("#tvcredit"), /Photo: Pat · CC BY 4\.0 · Wikimedia Commons/);
+});
+
 test("one TV channel is dedicated to tour stops", async t => {
   const stop = (id, days, extra = {}, tour = "World Tour") => away(id, { event_time: future(days), ...extra },
     { tour, city: "Tokyo", venue: "Dome" });

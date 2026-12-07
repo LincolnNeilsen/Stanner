@@ -1380,7 +1380,8 @@ function renderTV() {
           <div class="keys"><button type="button" id="chdown">CH −</button><button type="button" id="chup">CH +</button></div>
           <button type="button" id="guide">GUIDE · 0</button><div class="grille"></div><span class="badge-tv">STANNER</span></div>
       </div></div></div>
-      <p class="credit center">Release data: MusicBrainz · Covers: Cover Art Archive · Video: YouTube · ${YT_TERMS} · ↑ ↓ change channel, 0–${list.length - 1} jump</p>`;
+      <p class="credit center">Release data: MusicBrainz · Covers: Cover Art Archive · Video: YouTube · ${YT_TERMS} · ↑ ↓ change channel, 0–${list.length - 1} jump</p>
+      <p class="credit center" id="tvcredit"></p>`;
     let channel = Number(store.get("stanner.tv.ch") ?? 1), story = 0, timer = null;
     if (!list[channel]) channel = 1;
     function draw() {
@@ -1398,7 +1399,9 @@ function renderTV() {
       }
       const e = rows[story];
       const place = e && e.type === "concert" ? [e.payload.city, e.payload.venue].filter(Boolean).join(", ") : "";
-      $("#air").innerHTML = `<div id="story">${e ? `<div class="pic">${e.type === "concert" ? "tour stop" : "cover art"}${thumbnail(e) ? `<img src="${thumbnail(e)}" alt="">` : ""}<span class="kicker">${esc(kicker(e))}</span></div>
+      const cover = e && thumbnail(e);
+      $("#tvcredit").innerHTML = e && !cover ? credit(e.artist_id) : "";
+      $("#air").innerHTML = `<div id="story">${e ? `<div class="pic">${e.type === "concert" ? "tour stop" : "cover art"}${cover ? `<img src="${thumbnail(e)}" alt="">` : picture(e.artist_id)}<span class="kicker">${esc(kicker(e))}</span></div>
           <div class="lower"><h2><a href="#/a/${e.artist_id}">${esc(headline(e))}</a></h2><p>${[day(e.event_time || e.published_at), esc(place), link(e.url, e.source, esc(SOURCES[e.source] || e.source))].filter(Boolean).join(" · ")}</p></div>
           ${rows.length > 1 ? `<div class="progress"></div>` : ""}` : `<div class="pic">Nothing on this channel yet.</div>`}</div>
         <div class="rundown" id="rundown"><span>On this channel</span>${rows.map((r, i) =>
