@@ -14,7 +14,7 @@ Written 2026-11-30. Demo: Thu 12/3. Goals come from `INITIAL_DESIGN.md`; this re
 - **Non-commercial now, commercial later.** Free tiers for data sources and other services. AWS costs will be funded.
 
 ## Local development
-Docker Compose with two services: `db` (Postgres) and `app` (one image for the web server and `python -m stanner ...`). Secrets stay in `.env`. GitHub Actions keeps writing to BigQuery until the AWS cutover.
+Docker Compose with two services: `db` (Postgres) and `app` (one image for the web server and `python -m stanner ...`). Secrets stay in `.env`. GitHub Actions ingests into Neon until the AWS cutover.
 
 ## AWS target, for later (us-east-2): one server
 | Need | AWS | Replaces |

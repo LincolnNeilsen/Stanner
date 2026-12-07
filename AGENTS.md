@@ -19,7 +19,7 @@ Plan and status: [`ROADMAP.md`](ROADMAP.md). How to run: [`README.md`](README.md
 - Develop and test locally in Docker.
 - Run tests with `docker compose up -d --build` then `docker compose run --rm app python -m unittest discover tests`. Tests must pass before a commit.
 - Commit and push only when asked.
-- The scheduled workflows on `main` still use BigQuery. Don't merge the Postgres or accounts work into `main` until the AWS cutover.
+- The scheduled workflows on `main` write to the Neon database. BigQuery is retired.
 
 ## Security
 - Never put secrets, keys or ping URLs in the repo, logs, error messages or chat. `.env` and `data/` stay untracked.

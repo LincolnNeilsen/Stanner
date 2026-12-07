@@ -6,12 +6,11 @@ on:
   workflow_dispatch: {}
 
 concurrency:
-  group: bq-writes
+  group: neon-writes
   cancel-in-progress: false
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   ingest:
@@ -28,18 +27,14 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - uses: google-github-actions/auth@v2
-        with:
-          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
-          service_account: ${{ secrets.GCP_SA_EMAIL }}
-      - name: Ingest
+      - name: Run
         env:
-          GCP_PROJECT: ${{ secrets.GCP_PROJECT }}
-          BQ_DATASET: ${{ secrets.BQ_DATASET || 'artist_pipeline' }}
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           SETLIST_FM_API_KEY: ${{ secrets.SETLIST_FM_API_KEY }}
-          MUSICBRAINZ_USER_AGENT: ${{ secrets.MUSICBRAINZ_USER_AGENT || 'Stanner/0.1 (https://github.com/LincolnNeilsen/Stanner)' }}
-        run: python -m stanner run musicbrainz setlistfm
+          JAMBASE_API_KEY: ${{ secrets.JAMBASE_API_KEY }}
+          MUSICBRAINZ_USER_AGENT: ${{ secrets.MUSICBRAINZ_USER_AGENT }}
+        run: python -m stanner run musicbrainz setlistfm jambase wikimedia
       - name: Ping healthchecks (success)
         if: success()
         run: '[ -z "$HC_URL" ] || curl -fsS -m 10 --retry 3 "$HC_URL" || true'

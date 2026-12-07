@@ -4,7 +4,7 @@ services:
     runtime: docker
     plan: free
     region: oregon
-    branch: accounts
+    branch: main
     dockerCommand: gunicorn --chdir web --workers 1 --threads 16 --access-logfile - wsgi:app
     healthCheckPath: /privacy
     envVars:
