@@ -12,3 +12,6 @@ __pycache__/
 .venv/
 *.mp4
 ref/
+.neon
+node_modules/
+.vscode/
