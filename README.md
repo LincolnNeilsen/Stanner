@@ -14,7 +14,9 @@ This is the starting point for CS452.
 | 12/02/2026 | UI/UX design. | 3.0 |
 | 12/03/2026 | UI implementation and fixing: new front-end design, live landing page demos, miles wording and tab titles. | 4.0 |
 | 12/03/2026 | Data scraping and other research: ran the data ingest, researched artist images and sources for upcoming releases. | 5.0 |
-| **Total** | | **24.0** |
+| 12/07/2026 | Hosting and polish: put the site online on Render with Neon, moved the scheduled ingest to GitHub Actions and retired BigQuery, fixed the MusicBrainz User-Agent and Tours map errors, added artist photos to the concert album, group frames and release TV, added a TV tour-stops channel, made a demo account, and wrote the system design page. | 4.0 |
+| Class days | In class collaboration | 4.0 |
+| **Total** | | **32.0** |
 
 
 Artist tracker data pipeline (CS 452). Ingests MusicBrainz, YouTube, and concert data into Postgres.
