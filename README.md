@@ -149,8 +149,8 @@ flowchart LR
 
 - Data scraping, normalization, and presentation. The site draws a lot of different information from a lot of different places automatically, so learning to make sure the right information is being ingested, properly processed, and displayed in an interesting and useful way was my greatest takeaway.
 - UI / UX design with AI. My workflow was to build the backend, create the features I want, and then fix the Frontend UI /UX design. This ended up turning out really well, and using claude design was a big help. Using the in console claude in vs code didn't give nearly as good of output for UI / UX design. A more overall idea: AI isn't very creative. The design or creative aspect of it is entirely up to me. Claude can only build my ideas, not create ideas.
-- Playing nice with other services and API's. Jumping through hoops to comply with services is difficult at a free, non commercial tier. Takign it to a commercial tier will be difficult
-- Postgres vs BigQuery. The project switched from BigQuery to Postgress as the users sections was built. The bigger takeaway is that different tools ahve different strengths and weaknesses, and choosing the right data model early on makes life a lot easier.
+- Playing nice with other services and API's. Jumping through hoops to comply with services is difficult at a free, non commercial tier. Taking it to a commercial tier will be difficult
+- Postgres vs BigQuery. The project switched from BigQuery to Postgress as the users sections was built. The bigger takeaway is that different tools have different strengths and weaknesses, and choosing the right data model early on makes life a lot easier.
 
 ---
 
