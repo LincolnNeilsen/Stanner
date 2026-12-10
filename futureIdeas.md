@@ -29,9 +29,12 @@
 
 ## OTHER
 To get clean input frmo news sources could I use embeddings to find things that are actually related?
+
 view concerts by stadium, or some way to input what venues you prefer / are more likely to go to for a concert.
 
 ## SECURITY
 RLS for each Row
+
 Metrics and error logging
+
 Right now location cords are stored in the db - is there a way to make this safer? can we hash and salt locations like passwords?
