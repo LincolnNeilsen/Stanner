@@ -1,9 +1,9 @@
 # Project rules
 
-Plan and status: [`ROADMAP.md`](ROADMAP.md). How to run: [`README.md`](README.md).
+Plan and status: [`ROADMAP.md`](ROADMAP.md). How to run: [`current_design.md`](current_design.md).
 
 ## Code
-- **Write no comments.** No comments or docstrings in code, SQL, YAML, TOML, Dockerfile, HTML, CSS, JavaScript or env examples, including linter and tool markers. Put needed explanations in the README.
+- **Write no comments.** No comments or docstrings in code, SQL, YAML, TOML, Dockerfile, HTML, CSS, JavaScript or env examples, including linter and tool markers. Put needed explanations in `current_design.md`.
 - Keep it simple: reuse what's here, then the standard library, then an installed dependency. Add a dependency only when those don't cover it.
 
 ## Testing
@@ -34,7 +34,6 @@ Plan and status: [`ROADMAP.md`](ROADMAP.md). How to run: [`README.md`](README.md
 - Support all genres. Nothing specific to one genre.
 - Non-commercial for now, commercial later. Use free tiers for data sources and services, and check each new source's terms for both before adding it.
 - Allowed: MusicBrainz (about 1 request per second), Wikidata and Wikimedia Commons (show each photo's author and license), Cover Art Archive, YouTube Data API, Ticketmaster (key awaiting approval), JamBase (free Developer plan, non-commercial only).
-- Don't add Reddit, Google News, Bandsintown or resold Google results.
 - JamBase calls stay under the cap in `JAMBASE_MONTHLY_CAP`; show its credit link wherever its data appears and leave its ticket links unchanged. A paid plan is needed before going commercial.
 - SeatGeek is on hold until its terms are read. Whether to keep setlist.fm is undecided.
 - Each source stays in its own module and tags its rows, so it can be switched off.
